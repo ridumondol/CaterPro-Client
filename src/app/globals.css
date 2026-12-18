@@ -1,26 +1,103 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: #fffaf4;
+  --color-foreground: #241a12;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  --color-brand-50: #fff5e9;
+  --color-brand-100: #ffe6c9;
+  --color-brand-200: #ffca94;
+  --color-brand-300: #ffa75e;
+  --color-brand-400: #f9893d;
+  --color-brand-500: #e76f22;
+  --color-brand-600: #c95718;
+  --color-brand-700: #a34115;
+  --color-brand-800: #823516;
+  --color-brand-900: #6b2e16;
+
+  --color-ink-50: #f8f6f3;
+  --color-ink-100: #efeae3;
+  --color-ink-200: #ded6ca;
+  --color-ink-300: #c1b5a6;
+  --color-ink-400: #9c8d7d;
+  --color-ink-500: #7b6c5d;
+  --color-ink-600: #5f5246;
+  --color-ink-700: #483d34;
+  --color-ink-800: #342b24;
+  --color-ink-900: #241a12;
+  --color-ink-950: #160f09;
+
+  --color-sage-50: #f0f6f1;
+  --color-sage-100: #dcebdd;
+  --color-sage-200: #b9d6bd;
+  --color-sage-300: #89b991;
+  --color-sage-400: #5e9869;
+  --color-sage-500: #417d4d;
+  --color-sage-600: #31643d;
+  --color-sage-700: #285032;
+  --color-sage-800: #22402a;
+  --color-sage-900: #1d3624;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  --background: #fffaf4;
+  --foreground: #241a12;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
 }
 
 body {
+  min-height: 100%;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-brand-100);
+  color: var(--color-ink-950);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 3px;
+}
+
+@layer components {
+  .container-shell {
+    width: min(100% - 2rem, 74rem);
+    margin-inline: auto;
+  }
+
+  .surface-card {
+    border: 1px solid var(--color-ink-100);
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 18px 45px -32px rgba(36, 26, 18, 0.45);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

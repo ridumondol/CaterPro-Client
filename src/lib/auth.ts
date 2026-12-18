@@ -1,0 +1,110 @@
+import { betterAuth } from "better-auth";
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { nextCookies } from "better-auth/next-js";
+import { jwt } from "better-auth/plugins";
+import { MongoClient } from "mongodb";
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value || value.trim().length === 0) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+type GoogleSocialProviderEnv = Record<string, string | undefined>;
+
+/** Google OAuth is optional; skip it when credentials are not configured. */
+export function getSocialProviders(env: GoogleSocialProviderEnv = process.env) {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return {};
+  return { google: { clientId, clientSecret } };
+}
+
+function createAuth() {
+  const baseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || baseURL).replace(/\/$/, "");
+  const issuer = (process.env.BETTER_AUTH_ISSUER || baseURL).replace(/\/$/, "");
+  const audience = (process.env.BETTER_AUTH_AUDIENCE || baseURL).replace(/\/$/, "");
+
+  const mongoClient = new MongoClient(requireEnv("MONGODB_URI"));
+  const dbName = process.env.MONGODB_DB_NAME || "caterpro";
+
+  return betterAuth({
+    baseURL,
+    secret: requireEnv("BETTER_AUTH_SECRET"),
+    trustedOrigins: [baseURL, appUrl],
+    database: mongodbAdapter(mongoClient.db(dbName), { client: mongoClient }),
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+    },
+    socialProviders: getSocialProviders(),
+    user: {
+      additionalFields: {
+        role: {
+          type: "string",
+          required: false,
+          defaultValue: "customer",
+          input: false,
+          index: true,
+        },
+        isActive: {
+          type: "boolean",
+          required: false,
+          defaultValue: true,
+          input: false,
+        },
+        phone: { type: "string", required: false, input: true },
+        address: { type: "string", required: false, input: true },
+        businessProfile: { type: "json", required: false, input: true },
+      },
+    },
+    // New accounts (email/password or Google) can never self-assign a
+    // privileged role. Managers/admins are promoted by the admin seed script
+    // or a future admin-only API.
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => ({
+            data: {
+              ...user,
+              role: "customer",
+              isActive: true,
+            },
+          }),
+        },
+      },
+    },
+    plugins: [
+      jwt({
+        jwt: {
+          issuer,
+          audience,
+          expirationTime: "15m",
+          definePayload: ({ user }) => ({
+            id: user.id,
+            email: user.email,
+            role: user.role ?? "customer",
+          }),
+        },
+      }),
+      // Must be last so cookies are written in the Next.js route handler.
+      nextCookies(),
+    ],
+  });
+}
+
+export type CaterProAuth = ReturnType<typeof createAuth>;
+
+let cachedAuth: CaterProAuth | null = null;
+
+/** Lazily creates the BetterAuth instance so builds do not require secrets. */
+export function getAuth(): CaterProAuth {
+  if (!cachedAuth) {
+    cachedAuth = createAuth();
+  }
+  return cachedAuth;
+}
