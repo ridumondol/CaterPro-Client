@@ -3,16 +3,15 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, CalendarDays, MapPin, Phone, Users } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
-import { dashboardPathForRole, normalizeRole } from "@/lib/roles";
 import { getPackageById, type CateringPackage } from "@/lib/packages";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonStyles } from "@/components/ui/button";
+import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
+import { BookingRequestForm } from "@/components/booking-request-form";
+import { PackageReviews } from "@/components/package-reviews";
 
 const currency = new Intl.NumberFormat("en-BD", {
   style: "currency",
@@ -23,8 +22,6 @@ const currency = new Intl.NumberFormat("en-BD", {
 type LoadState = "loading" | "ready" | "not-found" | "unavailable";
 
 export function PackageDetail({ id }: { id: string }) {
-  const router = useRouter();
-  const { data } = authClient.useSession();
   const [state, setState] = useState<LoadState>("loading");
   const [item, setItem] = useState<CateringPackage | null>(null);
 
@@ -41,16 +38,6 @@ export function PackageDetail({ id }: { id: string }) {
       active = false;
     };
   }, [id]);
-
-  function handleBook() {
-    const role = normalizeRole(data?.user?.role);
-    if (!data?.session) {
-      router.push(`/login?next=${encodeURIComponent(`/packages/${id}`)}`);
-      return;
-    }
-    const base = role ? dashboardPathForRole(role) : "/dashboard";
-    router.push(`${base}/packages?package=${encodeURIComponent(id)}`);
-  }
 
   if (state === "loading") {
     return (
@@ -149,9 +136,14 @@ export function PackageDetail({ id }: { id: string }) {
               </div>
             </div>
 
-            <Button fullWidth size="lg" className="mt-6" onClick={handleBook}>
-              Book this package
-            </Button>
+            <div className="mt-6">
+              <BookingRequestForm
+                packageId={item.id}
+                packageName={item.name}
+                pricePerPerson={item.pricePerPerson}
+                minimumGuests={item.minimumGuests}
+              />
+            </div>
             <p className="mt-3 text-center text-xs text-ink-500">Final pricing is calculated by the server from the guest count.</p>
           </Card>
 
@@ -181,6 +173,11 @@ export function PackageDetail({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      <section className="mt-12 border-t border-ink-100 pt-10">
+        <h2 className="text-xl font-semibold text-ink-950">Customer reviews</h2>
+        <PackageReviews packageId={item.id} />
+      </section>
     </div>
   );
 }
