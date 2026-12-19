@@ -15,8 +15,8 @@ interface Testimonial {
 function asTestimonial(value: unknown): Testimonial | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
-  const quote = typeof raw.quote === "string" ? raw.quote : typeof raw.message === "string" ? raw.message : "";
-  const name = typeof raw.name === "string" ? raw.name : "";
+  const quote = typeof raw.quote === "string" ? raw.quote : typeof raw.comment === "string" ? raw.comment : typeof raw.message === "string" ? raw.message : "";
+  const name = typeof raw.name === "string" ? raw.name : typeof raw.customerName === "string" ? raw.customerName : "";
   if (!quote || !name) return null;
   return {
     id: typeof raw.id === "string" ? raw.id : name,
@@ -31,7 +31,7 @@ export function DynamicTestimonials() {
 
   useEffect(() => {
     let active = true;
-    fetch(`${clientEnv.apiUrl}/reviews/featured`, { cache: "no-store" })
+    fetch(`${clientEnv.apiUrl}/reviews?featured=true`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((payload) => {
         if (!active || !payload) return;
