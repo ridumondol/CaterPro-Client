@@ -119,48 +119,51 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
     router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [hasSession, isPending, pathname, router]);
 
-  if (effectiveStatus === "checking" || effectiveStatus === "unauthenticated") {
+  if (effectiveStatus !== "ready") {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Spinner label="Preparing your dashboard" className="text-brand-700" />
-      </div>
-    );
-  }
-
-  if (effectiveStatus === "error") {
-    return (
-      <div className="container-shell py-20">
-        <Card className="mx-auto max-w-lg p-8 text-center">
-          <h1 className="text-xl font-semibold text-ink-950">Session check failed</h1>
-          <p className="mt-3 text-sm leading-7 text-ink-600">
-            {message || "We could not verify your session. Please try again."}
-          </p>
-          <Button className="mt-6" onClick={() => router.refresh()}>Try again</Button>
-        </Card>
-      </div>
-    );
-  }
-
-  if (effectiveStatus === "forbidden") {
-    const role = profile?.role ?? expectedRole ?? "customer";
-    return (
-      <div className="container-shell py-20">
-        <Card className="mx-auto max-w-lg p-8 text-center">
-          <ShieldAlert className="mx-auto h-8 w-8 text-brand-600" aria-hidden="true" />
-          <h1 className="mt-4 text-xl font-semibold text-ink-950">This area is not available to your role</h1>
-          <p className="mt-3 text-sm leading-7 text-ink-600">
-            You are signed in as {roleLabels[role]}. Backend authorization rules still apply to every API request.
-          </p>
-          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href={dashboardPathForRole(role)} className={buttonStyles({ size: "lg" })}>
-              Go to my dashboard
-            </Link>
-            <Link href="/unauthorized" className={buttonStyles({ variant: "secondary", size: "lg" })}>
-              Learn more
-            </Link>
+      <>
+        {effectiveStatus === "checking" || effectiveStatus === "unauthenticated" ? (
+          <div className="flex min-h-[60vh] items-center justify-center">
+            <Spinner label="Preparing your dashboard" className="text-brand-700" />
           </div>
-        </Card>
-      </div>
+        ) : effectiveStatus === "error" ? (
+          <div className="container-shell py-20">
+            <Card className="mx-auto max-w-lg p-8 text-center">
+              <h1 className="text-xl font-semibold text-ink-950">Session check failed</h1>
+              <p className="mt-3 text-sm leading-7 text-ink-600">
+                {message || "We could not verify your session. Please try again."}
+              </p>
+              <Button className="mt-6" onClick={() => router.refresh()}>Try again</Button>
+            </Card>
+          </div>
+        ) : (
+          (() => {
+            const role = profile?.role ?? expectedRole ?? "customer";
+            return (
+              <div className="container-shell py-20">
+                <Card className="mx-auto max-w-lg p-8 text-center">
+                  <ShieldAlert className="mx-auto h-8 w-8 text-brand-600" aria-hidden="true" />
+                  <h1 className="mt-4 text-xl font-semibold text-ink-950">This area is not available to your role</h1>
+                  <p className="mt-3 text-sm leading-7 text-ink-600">
+                    You are signed in as {roleLabels[role]}. Backend authorization rules still apply to every API request.
+                  </p>
+                  <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+                    <Link href={dashboardPathForRole(role)} className={buttonStyles({ size: "lg" })}>
+                      Go to my dashboard
+                    </Link>
+                    <Link href="/unauthorized" className={buttonStyles({ variant: "secondary", size: "lg" })}>
+                      Learn more
+                    </Link>
+                  </div>
+                </Card>
+              </div>
+            );
+          })()
+        )}
+        <div hidden aria-hidden="true">
+          {children}
+        </div>
+      </>
     );
   }
 
