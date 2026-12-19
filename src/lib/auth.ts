@@ -24,6 +24,24 @@ export function getSocialProviders(env: GoogleSocialProviderEnv = process.env) {
 
 function createAuth() {
   const baseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    let parsedBase: URL;
+    try {
+      parsedBase = new URL(baseURL);
+    } catch {
+      throw new Error("Invalid production environment variable (must be an absolute URL): BETTER_AUTH_URL");
+    }
+    const host = parsedBase.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (
+      (parsedBase.protocol !== "http:" && parsedBase.protocol !== "https:") ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1"
+    ) {
+      throw new Error("Production environment variable BETTER_AUTH_URL must be a non-localhost http/https URL");
+    }
+  }
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || baseURL).replace(/\/$/, "");
   const issuer = (process.env.BETTER_AUTH_ISSUER || baseURL).replace(/\/$/, "");
   const audience = (process.env.BETTER_AUTH_AUDIENCE || baseURL).replace(/\/$/, "");

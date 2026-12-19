@@ -1,33 +1,32 @@
-# CaterPro – Frontend Client
+# CaterPro – Client
 
 ## Project Purpose
-CaterPro is a Catering Service Management Platform connecting customers with professional catering businesses. This repository contains the Next.js App Router + TypeScript + Tailwind CSS frontend with role-based dashboards (Customer, Catering Manager, Admin), BetterAuth authentication, SSLCommerz Pay-After-Service checkout flow, and the Gemini-powered CaterPro Assistant interface.
+CaterPro is a catering service management platform that connects customers with catering teams. This repository is the Next.js App Router + TypeScript + Tailwind CSS frontend: public catalogue, role-based dashboards, BetterAuth authentication, JWT-backed calls to the Express API, SSLCommerz checkout redirect, and the database-grounded CaterPro Assistant.
 
 ## Live URL
-- Frontend Client URL: `TBD (to be added upon deployment)`
-- Backend API URL: `TBD (to be added upon deployment)`
+TBD after deployment
 
 ## Key Features
-- BetterAuth authentication (Email/Password + Google OAuth + JWT/JWKS plugin) using the MongoDB adapter
-- New users always receive the `customer` role; privileged roles are never self-assignable
-- JWT retrieval helper for authenticated Express API requests
-- Responsive public pages, role-protected dashboards (Customer, Manager, Admin), Pay-After-Service checkout, analytics, and `CaterPro Assistant`
-
-## Phase 2 Auth Setup
-- Copy `.env.example` to `.env.local` and fill in `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MONGODB_URI`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`.
-- Register `http://localhost:3000/api/auth/callback/google` (and the production equivalent) as an authorized Google OAuth redirect URI.
-- `BETTER_AUTH_ISSUER` and `BETTER_AUTH_AUDIENCE` default to `BETTER_AUTH_URL`; keep them identical to the Express server settings.
-- Auth endpoints are served at `/api/auth/*`, including `/api/auth/jwks` and `/api/auth/token`.
+- Email/password sign-in and optional Google OAuth through BetterAuth with the MongoDB adapter.
+- New users always receive the `customer` role; privileged roles cannot be self-assigned.
+- JWT access-token helper that attaches `Authorization: Bearer <JWT>` to Express API requests.
+- Role-scoped dashboards: customer bookings/payments/reviews, manager catalogue and booking workflow, admin users/categories/contact inbox.
+- Public package browser, booking request form, testimonials shown only when data exists, and a public contact form.
+- Monthly revenue, booking-status and popular-package charts on the dashboards.
+- CaterPro Assistant answers grounded in published database packages.
+- Build-time production checks that require public, non-localhost values for the public app and API URLs.
+- Contact and social links are rendered only when their public variables are set.
 
 ## NPM Packages Used
-- `next`, `react`, `react-dom`, `typescript`
-- `tailwindcss`, `lucide-react`, `motion`, `recharts`, `sonner`
-- `better-auth`, `mongodb`
-- `react-hook-form`, `@hookform/resolvers`, `zod`
-- `clsx`, `tailwind-merge`, `class-variance-authority`
+- Runtime: `next`, `react`, `react-dom`, `better-auth`, `mongodb`, `lucide-react`, `motion`, `recharts`, `sonner`, `react-hook-form`, `@hookform/resolvers`, `zod`, `clsx`, `tailwind-merge`, `class-variance-authority`
+- Development: `typescript`, `eslint`, `eslint-config-next`, `tailwindcss`, `@tailwindcss/turbopack`, `@types/node`, `@types/react`, `@types/react-dom`
 
 ## Local Setup
-1. Copy `.env.example` to `.env.local` and populate credentials.
-2. Install dependencies: `npm install`
-3. Start development server: `npm run dev`
-4. Lint & build: `npm run lint && npm run build`
+1. Copy `.env.example` to `.env.local`.
+2. Set `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MONGODB_URI`, and `MONGODB_DB_NAME`.
+3. Google sign-in additionally uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; leave both unset to disable the provider.
+4. `BETTER_AUTH_ISSUER` and `BETTER_AUTH_AUDIENCE` default to `BETTER_AUTH_URL` and must match the Express server verification settings. Auth routes are served under `/api/auth/*`, including the JWKS endpoint.
+5. Install dependencies with `npm install`, then start the development server with `npm run dev`.
+6. Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+
+Optional public display variables: `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_SOCIAL_FACEBOOK`, `NEXT_PUBLIC_SOCIAL_INSTAGRAM`, `NEXT_PUBLIC_SOCIAL_X`. Unset values hide the corresponding footer and contact-page items.
