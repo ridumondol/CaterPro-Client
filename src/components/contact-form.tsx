@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { contactSchema, type ContactValues } from "@/lib/validation";
 import { toFieldErrors } from "@/lib/form-errors";
+import { clientEnv } from "@/lib/env";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -14,12 +15,13 @@ const emptyValues: ContactValues = { name: "", email: "", subject: "", message: 
 export function ContactForm() {
   const [values, setValues] = useState(emptyValues);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
   function setField(name: keyof ContactValues, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = contactSchema.safeParse(values);
     if (!parsed.success) {
@@ -27,8 +29,25 @@ export function ContactForm() {
       return;
     }
     setErrors({});
-    toast.message("Message validated. Contact delivery will be connected in a later phase.");
-    setValues(emptyValues);
+    setSubmitting(true);
+    try {
+      const response = await fetch(`${clientEnv.apiUrl}/contact`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.error(typeof payload?.message === "string" ? payload.message : "Could not send message.");
+        return;
+      }
+      toast.success("Message sent! Our team will get back to you soon.");
+      setValues(emptyValues);
+    } catch {
+      toast.error("Network error while sending your message. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -47,7 +66,9 @@ export function ContactForm() {
       <Field label="Message" htmlFor="contact-message" error={errors.message} required>
         <Textarea id="contact-message" value={values.message} onChange={(event) => setField("message", event.target.value)} placeholder="Tell us about your event or question..." invalid={Boolean(errors.message)} />
       </Field>
-      <Button type="submit" size="lg">Send message</Button>
+      <Button type="submit" size="lg" disabled={submitting}>
+        {submitting ? "Sending..." : "Send message"}
+      </Button>
     </form>
   );
 }
