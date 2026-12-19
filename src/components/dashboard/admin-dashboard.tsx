@@ -13,6 +13,7 @@ import {
 } from "@/lib/caterpro-api";
 import type { CateringPackage } from "@/lib/packages";
 import type { UserRole } from "@/lib/roles";
+import { MonthlyRevenueChart, PopularPackagesChart, StatusDistributionChart } from "@/components/dashboard/analytics-charts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -91,6 +92,11 @@ function AdminOverviewSection() {
             <p className="mt-3 text-2xl font-bold text-ink-950">{m.value}</p>
           </Card>
         ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <MonthlyRevenueChart data={stats?.monthlyRevenue} />
+        <StatusDistributionChart data={stats?.bookingStatusDistribution} />
+        <PopularPackagesChart data={stats?.popularPackages} />
       </div>
     </div>
   );

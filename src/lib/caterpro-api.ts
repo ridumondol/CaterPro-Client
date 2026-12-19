@@ -293,7 +293,7 @@ export const caterproApi = {
   },
 
   // AI Assistant
-  async askAssistant(message: string): Promise<{ reply: string; recommendations?: unknown[] }> {
+  async askAssistant(message: string): Promise<{ answer: string; packageIds?: string[]; groundedPackageIds?: string[] }> {
     return parseJson(
       await apiFetch("/ai/assistant", {
         method: "POST",

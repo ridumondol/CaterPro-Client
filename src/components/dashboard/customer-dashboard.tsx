@@ -1,5 +1,7 @@
 "use client";
 
+import { StatusDistributionChart } from "@/components/dashboard/analytics-charts";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -139,6 +141,8 @@ function CustomerOverviewSection() {
 
         <AiAssistantCard />
       </div>
+
+      <StatusDistributionChart data={stats?.bookingStatusDistribution} />
     </div>
   );
 }
@@ -157,7 +161,7 @@ function AiAssistantCard() {
     setLoading(true);
     try {
       const res = await caterproApi.askAssistant(trimmed);
-      setMessages((prev) => [...prev, { role: "assistant", text: res.reply }]);
+      setMessages((prev) => [...prev, { role: "assistant", text: res.answer || "No response received." }]);
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "AI assistant is currently unavailable.";
       setMessages((prev) => [...prev, { role: "assistant", text: msg }]);
