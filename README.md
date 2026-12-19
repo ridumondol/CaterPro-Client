@@ -11,7 +11,7 @@ CaterPro is a Catering Service Management Platform connecting customers with pro
 - BetterAuth authentication (Email/Password + Google OAuth + JWT/JWKS plugin) using the MongoDB adapter
 - New users always receive the `customer` role; privileged roles are never self-assignable
 - JWT retrieval helper for authenticated Express API requests
-- Planned: responsive public pages, role-protected dashboards, Pay-After-Service checkout, analytics, and `CaterPro Assistant`
+- Responsive public pages, role-protected dashboards (Customer, Manager, Admin), Pay-After-Service checkout, analytics, and `CaterPro Assistant`
 
 ## Phase 2 Auth Setup
 - Copy `.env.example` to `.env.local` and fill in `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MONGODB_URI`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET`.
