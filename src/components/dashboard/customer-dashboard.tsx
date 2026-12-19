@@ -2,8 +2,9 @@
 
 import { StatusDistributionChart } from "@/components/dashboard/analytics-charts";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Bot, CreditCard, Send, Star, XCircle } from "lucide-react";
 import {
@@ -33,7 +34,11 @@ export function CustomerDashboardView({ section }: { section: string }) {
     return <PackagesBrowser />;
   }
   if (section === "bookings") {
-    return <CustomerBookingsSection />;
+    return (
+      <Suspense fallback={<div className="flex items-center justify-center py-16"><Spinner /></div>}>
+        <CustomerBookingsSection />
+      </Suspense>
+    );
   }
   if (section === "profile") {
     return <CustomerProfileSection />;
@@ -214,6 +219,10 @@ function AiAssistantCard() {
 }
 
 function CustomerBookingsSection() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const paymentVerificationStarted = useRef(false);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
@@ -244,6 +253,33 @@ function CustomerBookingsSection() {
     }, 0);
     return () => clearTimeout(timer);
   }, [loadData]);
+
+  useEffect(() => {
+    if (paymentVerificationStarted.current) return;
+    const payment = searchParams.get("payment");
+    const transactionId = searchParams.get("tran_id");
+    if (payment !== "success" || !transactionId) return;
+
+    paymentVerificationStarted.current = true;
+    void (async () => {
+      const loadingToast = toast.loading("Verifying your payment...");
+      try {
+        await caterproApi.verifyPayment(transactionId);
+        toast.success("Payment verified successfully.", { id: loadingToast });
+        await loadData();
+      } catch (err) {
+        const message = err instanceof ApiError ? err.message : "Payment verification failed.";
+        toast.error(message, { id: loadingToast });
+      } finally {
+        const nextParams = new URLSearchParams(searchParams.toString());
+        nextParams.delete("payment");
+        nextParams.delete("tran_id");
+        nextParams.delete("val_id");
+        const nextUrl = nextParams.toString() ? `${pathname}?${nextParams.toString()}` : pathname;
+        router.replace(nextUrl);
+      }
+    })();
+  }, [loadData, pathname, router, searchParams]);
 
   async function handleCancel(id: string) {
     if (!window.confirm("Cancel this pending booking request?")) return;
