@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { newsletterSchema } from "@/lib/validation";
+import { siteConfig } from "@/config/site";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,22 @@ export function SiteFooter() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
 
+  const hasContactInfo = Boolean(
+    siteConfig.contactEmail || siteConfig.contactPhone || siteConfig.contactAddress
+  );
+
+  const socialItems = [
+    siteConfig.socialLinks.facebook
+      ? { href: siteConfig.socialLinks.facebook, label: "CaterPro on Facebook", text: "f", className: "text-sm" }
+      : null,
+    siteConfig.socialLinks.instagram
+      ? { href: siteConfig.socialLinks.instagram, label: "CaterPro on Instagram", text: "IG", className: "text-xs" }
+      : null,
+    siteConfig.socialLinks.x
+      ? { href: siteConfig.socialLinks.x, label: "CaterPro on X", text: "X", className: "text-sm" }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+
   function handleSubscribe(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = newsletterSchema.safeParse(email.trim());
@@ -34,23 +51,30 @@ export function SiteFooter() {
 
   return (
     <footer className="mt-auto border-t border-ink-100 bg-ink-950 text-ink-100">
-      <div className="container-shell grid gap-12 py-16 md:grid-cols-2 lg:grid-cols-4">
+      <div
+        className={`container-shell grid gap-12 py-16 md:grid-cols-2 ${
+          hasContactInfo ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        }`}
+      >
         <div>
           <Brand inverse />
           <p className="mt-5 max-w-xs text-sm leading-7 text-ink-300">
             CaterPro connects customers with trusted catering teams so every celebration, meeting, and gathering is planned with confidence.
           </p>
-          <div className="mt-6 flex items-center gap-3">
-            <a href="https://facebook.com" aria-label="CaterPro on Facebook" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white hover:bg-brand-600">
-              f
-            </a>
-            <a href="https://instagram.com" aria-label="CaterPro on Instagram" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white hover:bg-brand-600">
-              IG
-            </a>
-            <a href="https://x.com" aria-label="CaterPro on X" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white hover:bg-brand-600">
-              X
-            </a>
-          </div>
+          {socialItems.length > 0 ? (
+            <div className="mt-6 flex items-center gap-3">
+              {socialItems.map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  aria-label={item.label}
+                  className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/10 font-bold text-white hover:bg-brand-600 ${item.className}`}
+                >
+                  {item.text}
+                </a>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div>
@@ -64,14 +88,31 @@ export function SiteFooter() {
           </ul>
         </div>
 
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-white">Get in touch</h2>
-          <ul className="mt-5 space-y-4 text-sm text-ink-300">
-            <li className="flex items-start gap-3"><Mail className="mt-0.5 h-4 w-4 text-brand-300" aria-hidden="true" />hello@caterpro.example</li>
-            <li className="flex items-start gap-3"><Phone className="mt-0.5 h-4 w-4 text-brand-300" aria-hidden="true" />+880 1700 000000</li>
-            <li className="flex items-start gap-3"><MapPin className="mt-0.5 h-4 w-4 text-brand-300" aria-hidden="true" />Dhaka, Bangladesh</li>
-          </ul>
-        </div>
+        {hasContactInfo ? (
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-white">Get in touch</h2>
+            <ul className="mt-5 space-y-4 text-sm text-ink-300">
+              {siteConfig.contactEmail ? (
+                <li className="flex items-start gap-3">
+                  <Mail className="mt-0.5 h-4 w-4 text-brand-300" aria-hidden="true" />
+                  {siteConfig.contactEmail}
+                </li>
+              ) : null}
+              {siteConfig.contactPhone ? (
+                <li className="flex items-start gap-3">
+                  <Phone className="mt-0.5 h-4 w-4 text-brand-300" aria-hidden="true" />
+                  {siteConfig.contactPhone}
+                </li>
+              ) : null}
+              {siteConfig.contactAddress ? (
+                <li className="flex items-start gap-3">
+                  <MapPin className="mt-0.5 h-4 w-4 text-brand-300" aria-hidden="true" />
+                  {siteConfig.contactAddress}
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        ) : null}
 
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wider text-white">Newsletter</h2>

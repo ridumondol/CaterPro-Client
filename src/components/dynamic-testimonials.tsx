@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Reveal } from "@/components/ui/reveal";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { clientEnv } from "@/lib/env";
 
 interface Testimonial {
@@ -53,15 +55,20 @@ export function DynamicTestimonials() {
   if (items.length === 0) return null;
 
   return (
-    <div className="grid gap-6 md:grid-cols-3">
-      {items.map((item) => (
-        <Card key={item.id} className="p-6">
-          <Quote className="h-6 w-6 text-brand-400" aria-hidden="true" />
-          <p className="mt-4 text-sm leading-7 text-ink-700">“{item.quote}”</p>
-          <p className="mt-5 text-sm font-semibold text-ink-950">{item.name}</p>
-          <p className="text-xs text-ink-500">{item.role}</p>
-        </Card>
-      ))}
-    </div>
+    <section className="container-shell py-20">
+      <Reveal>
+        <SectionHeading eyebrow="Customer stories" title="What hosts are saying" align="center" />
+      </Reveal>
+      <div className="mt-10 grid gap-6 md:grid-cols-3">
+        {items.map((item) => (
+          <Card key={item.id} className="p-6">
+            <Quote className="h-6 w-6 text-brand-400" aria-hidden="true" />
+            <p className="mt-4 text-sm leading-7 text-ink-700">“{item.quote}”</p>
+            <p className="mt-5 text-sm font-semibold text-ink-950">{item.name}</p>
+            <p className="text-xs text-ink-500">{item.role}</p>
+          </Card>
+        ))}
+      </div>
+    </section>
   );
 }

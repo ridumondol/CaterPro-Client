@@ -152,14 +152,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="container-shell py-20">
-        <Reveal>
-          <SectionHeading eyebrow="Customer stories" title="What hosts are saying" align="center" />
-        </Reveal>
-        <div className="mt-10">
-          <DynamicTestimonials />
-        </div>
-      </section>
+      <DynamicTestimonials />
 
       <section className="container-shell pb-24">
         <Reveal>
