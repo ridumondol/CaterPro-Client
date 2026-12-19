@@ -35,7 +35,7 @@ function createAuth() {
     baseURL,
     secret: requireEnv("BETTER_AUTH_SECRET"),
     trustedOrigins: [baseURL, appUrl],
-    database: mongodbAdapter(mongoClient.db(dbName), { client: mongoClient }),
+    database: mongodbAdapter(mongoClient.db(dbName)),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,
