@@ -29,14 +29,14 @@ const currency = new Intl.NumberFormat("en-BD", {
   maximumFractionDigits: 0,
 });
 
-export function CustomerDashboardView({ section }: { section: string }) {
+export function CustomerDashboardView({ section, detailId }: { section: string; detailId?: string }) {
   if (section === "packages") {
     return <PackagesBrowser />;
   }
   if (section === "bookings") {
     return (
       <Suspense fallback={<div className="flex items-center justify-center py-16"><Spinner /></div>}>
-        <CustomerBookingsSection />
+        <CustomerBookingsSection detailId={detailId} />
       </Suspense>
     );
   }
@@ -218,7 +218,7 @@ function AiAssistantCard() {
   );
 }
 
-function CustomerBookingsSection() {
+function CustomerBookingsSection({ detailId }: { detailId?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -231,6 +231,7 @@ function CustomerBookingsSection() {
   const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [bookingDetail, setBookingDetail] = useState<BookingRecord | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -253,6 +254,38 @@ function CustomerBookingsSection() {
     }, 0);
     return () => clearTimeout(timer);
   }, [loadData]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void loadData();
+    };
+    const interval = window.setInterval(refreshWhenVisible, 60_000);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!detailId) {
+      return;
+    }
+    let active = true;
+    caterproApi
+      .getBookingById(detailId)
+      .then((booking) => {
+        if (active) setBookingDetail(booking);
+      })
+      .catch((err) => {
+        if (active) toast.error(err instanceof ApiError ? err.message : "Could not load booking details.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailId]);
 
   useEffect(() => {
     if (paymentVerificationStarted.current) return;
@@ -336,6 +369,69 @@ function CustomerBookingsSection() {
     return (
       <div className="flex items-center justify-center py-16">
         <Spinner />
+      </div>
+    );
+  }
+
+  if (detailId) {
+    if (!bookingDetail) {
+      return (
+        <div className="flex items-center justify-center py-16">
+          <Spinner label="Loading booking details" />
+        </div>
+      );
+    }
+    const canCancel = bookingDetail.status === "Pending";
+    const canPay = bookingDetail.status === "Completed" && bookingDetail.paymentStatus !== "Paid";
+    return (
+      <div className="space-y-6">
+        <div>
+          <Link href="/dashboard/customer/bookings" className="text-sm font-medium text-brand-700 hover:underline">
+            Back to my bookings
+          </Link>
+          <h1 className="mt-3 text-2xl font-semibold tracking-tight text-ink-950">Booking details</h1>
+        </div>
+        <Card className="p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold text-ink-950">{bookingDetail.packageName}</h2>
+            <div className="flex gap-2">
+              <Badge>{bookingDetail.status}</Badge>
+              <Badge>{bookingDetail.paymentStatus}</Badge>
+            </div>
+          </div>
+          <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div><dt className="text-xs text-ink-500">Event type</dt><dd className="mt-1 text-sm font-medium text-ink-900">{bookingDetail.eventType}</dd></div>
+            <div><dt className="text-xs text-ink-500">Event date</dt><dd className="mt-1 text-sm font-medium text-ink-900">{new Date(bookingDetail.eventDate).toLocaleDateString()}</dd></div>
+            <div><dt className="text-xs text-ink-500">Event location</dt><dd className="mt-1 text-sm font-medium text-ink-900">{bookingDetail.eventLocation}</dd></div>
+            <div><dt className="text-xs text-ink-500">Guest count</dt><dd className="mt-1 text-sm font-medium text-ink-900">{bookingDetail.guestCount}</dd></div>
+            <div><dt className="text-xs text-ink-500">Package price</dt><dd className="mt-1 text-sm font-medium text-ink-900">{currency.format(bookingDetail.packagePricePerPerson)} / person</dd></div>
+            <div><dt className="text-xs text-ink-500">Total amount</dt><dd className="mt-1 text-sm font-bold text-brand-700">{currency.format(bookingDetail.totalAmount)}</dd></div>
+          </dl>
+          {bookingDetail.specialRequirements ? (
+            <p className="mt-5 rounded-xl bg-ink-50 p-4 text-sm text-ink-700"><strong>Special requirements:</strong> {bookingDetail.specialRequirements}</p>
+          ) : null}
+          {bookingDetail.menuSnapshot?.length ? (
+            <div className="mt-6">
+              <h3 className="text-sm font-semibold text-ink-950">Included menu</h3>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                {bookingDetail.menuSnapshot.map((item, index) => (
+                  <li key={`${item.name}-${index}`} className="rounded-xl border border-ink-100 p-3 text-sm text-ink-700">
+                    <span className="font-medium text-ink-950">{item.name}</span>
+                    {item.category ? ` · ${item.category}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="mt-6 flex flex-wrap gap-2">
+            {canCancel ? (
+              <Button size="sm" variant="ghost" disabled={busyId === bookingDetail.id} onClick={() => handleCancel(bookingDetail.id)}>Cancel booking</Button>
+            ) : null}
+            {canPay ? (
+              <Button size="sm" disabled={busyId === bookingDetail.id} onClick={() => handlePay(bookingDetail.id)}>Pay full amount</Button>
+            ) : null}
+          </div>
+        </Card>
       </div>
     );
   }

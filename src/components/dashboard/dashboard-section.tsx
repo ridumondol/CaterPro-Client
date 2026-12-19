@@ -11,11 +11,13 @@ const allowedSections: Record<UserRole, string[]> = {
 };
 
 export function DashboardSection({ role, section }: { role: UserRole; section: string | string[] }) {
-  const key = Array.isArray(section) ? (section[0] ?? "") : section;
+  const parts = Array.isArray(section) ? section : [section];
+  const key = parts[0] ?? "";
+  const detailId = parts[1];
   if (!allowedSections[role].includes(key)) {
     notFound();
   }
-  if (role === "customer") return <CustomerDashboardView section={key} />;
+  if (role === "customer") return <CustomerDashboardView section={key} detailId={detailId} />;
   if (role === "manager") return <ManagerDashboardView section={key} />;
   return <AdminDashboardView section={key} />;
 }
