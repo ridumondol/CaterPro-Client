@@ -12,6 +12,23 @@ function requireEnv(name: string): string {
   return value;
 }
 
+function requireMongoDatabase(): { uri: string; dbName: string } {
+  const uri = requireEnv("MONGODB_URI").trim();
+  if (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://")) {
+    throw new Error("Invalid MONGODB_URI configuration");
+  }
+
+  const dbName =
+    process.env.NODE_ENV === "production"
+      ? requireEnv("MONGODB_DB_NAME").trim()
+      : (process.env.MONGODB_DB_NAME || "caterpro_local").trim();
+
+  if (!dbName) {
+    throw new Error("Invalid MONGODB_DB_NAME configuration");
+  }
+  return { uri, dbName };
+}
+
 type GoogleSocialProviderEnv = Record<string, string | undefined>;
 
 /** Google OAuth is optional; skip it when credentials are not configured. */
@@ -46,8 +63,17 @@ function createAuth() {
   const issuer = (process.env.BETTER_AUTH_ISSUER || baseURL).replace(/\/$/, "");
   const audience = (process.env.BETTER_AUTH_AUDIENCE || baseURL).replace(/\/$/, "");
 
-  const mongoClient = new MongoClient(requireEnv("MONGODB_URI"));
-  const dbName = process.env.MONGODB_DB_NAME || "caterpro";
+  const mongo = requireMongoDatabase();
+  const mongoClient = new MongoClient(mongo.uri, {
+    maxPoolSize: 10,
+    minPoolSize: 0,
+    maxIdleTimeMS: 60_000,
+    connectTimeoutMS: 10_000,
+    serverSelectionTimeoutMS: 30_000,
+    retryReads: true,
+    retryWrites: true,
+  });
+  const dbName = mongo.dbName;
 
   return betterAuth({
     baseURL,
