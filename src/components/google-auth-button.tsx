@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { clientEnv } from "@/lib/env";
 import { Button } from "@/components/ui/button";
 
 interface SocialAuthButtonProps {
@@ -24,10 +25,15 @@ export function SocialAuthButton({
     if (starting) return;
     setStarting(true);
     try {
-      const result = await authClient.signIn.social({
-        provider,
-        callbackURL: "/dashboard",
-      });
+      const result = await Promise.race([
+        authClient.signIn.social({
+          provider,
+          callbackURL: `${clientEnv.appUrl}/dashboard`,
+        }),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("Social sign-in timed out")), 15_000),
+        ),
+      ]);
       if (result?.error) {
         toast.error(result.error.message ?? `${label} sign-in could not be started.`);
       }

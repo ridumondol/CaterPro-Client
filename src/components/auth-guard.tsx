@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { toast } from "sonner";
+import { authClient, safeSignOut } from "@/lib/auth-client";
 import { apiFetch } from "@/lib/api";
 import { dashboardPathForRole, normalizeRole, roleLabels, type UserRole } from "@/lib/roles";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -53,6 +54,16 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
       : status;
 
   useEffect(() => {
+    if (!isPending) return;
+    const timeout = window.setTimeout(async () => {
+      await safeSignOut();
+      toast.info("Your session could not be loaded. Please sign in again.");
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }, 12_000);
+    return () => window.clearTimeout(timeout);
+  }, [isPending, pathname, router]);
+
+  useEffect(() => {
     if (isPending || !hasSession) return;
 
     let active = true;
@@ -65,6 +76,8 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
         const meResponse = await apiFetch("/auth/me");
         if (meResponse.status === 401) {
           if (active) {
+            await safeSignOut();
+            toast.info("Your previous session has expired. Please sign in again.");
             setStatus("unauthenticated");
             router.replace(`/login?next=${encodeURIComponent(pathname)}`);
           }

@@ -27,12 +27,19 @@ export function LoginForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [sessionWaitTimedOut, setSessionWaitTimedOut] = useState(false);
 
   const requestedNext = searchParams.get("next");
   const nextPath =
     requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
       ? requestedNext
       : null;
+
+  useEffect(() => {
+    if (!isPending) return;
+    const timeout = window.setTimeout(() => setSessionWaitTimedOut(true), 12_000);
+    return () => window.clearTimeout(timeout);
+  }, [isPending]);
 
   useEffect(() => {
     if (isPending || !data?.session) return;
@@ -56,25 +63,44 @@ export function LoginForm() {
     }
     setErrors({});
     setSubmitting(true);
+    try {
+      const result = await Promise.race([
+        authClient.signIn.email({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        }),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("Sign-in timed out")), 15_000),
+        ),
+      ]);
 
-    const result = await authClient.signIn.email({
-      email: parsed.data.email,
-      password: parsed.data.password,
-    });
-    setSubmitting(false);
+      if (result?.error) {
+        setFormError(readableAuthError(result.error, "Sign in failed. Please try again."));
+        return;
+      }
 
-    if (result?.error) {
-      setFormError(readableAuthError(result.error, "Sign in failed. Please try again."));
-      return;
+      let role: "customer" | "manager" | "admin" = "customer";
+      const session = await Promise.race([
+        authClient.getSession(),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("Session refresh timed out")), 10_000),
+        ),
+      ]);
+      const sessionRole = normalizeRole(session.data?.user?.role);
+      if (sessionRole) role = sessionRole;
+
+      const destination = await resolveDashboardPath(role);
+      toast.success("Welcome back to CaterPro.");
+      router.replace(nextPath || destination);
+      router.refresh();
+    } catch {
+      setFormError("Sign in timed out or the server was unavailable. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
-
-    const destination = await resolveDashboardPath("customer");
-    toast.success("Welcome back to CaterPro.");
-    router.push(nextPath || destination);
-    router.refresh();
   }
 
-  if (isPending || data?.session) {
+  if ((isPending && !sessionWaitTimedOut) || data?.session) {
     return <div className="flex min-h-64 items-center justify-center"><Spinner label="Checking your session" className="text-brand-700" /></div>;
   }
 

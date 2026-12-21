@@ -55,23 +55,32 @@ export function RegisterForm() {
     }
     setErrors({});
     setSubmitting(true);
+    try {
+      const result = await Promise.race([
+        authClient.signUp.email({
+          name: parsed.data.name,
+          email: parsed.data.email,
+          password: parsed.data.password,
+          ...(parsed.data.phone ? { phone: parsed.data.phone } : {}),
+        }),
+        new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("Registration timed out")), 15_000),
+        ),
+      ]);
 
-    const result = await authClient.signUp.email({
-      name: parsed.data.name,
-      email: parsed.data.email,
-      password: parsed.data.password,
-      ...(parsed.data.phone ? { phone: parsed.data.phone } : {}),
-    });
-    setSubmitting(false);
+      if (result?.error) {
+        setFormError(readableAuthError(result.error, "Registration failed. Please try again."));
+        return;
+      }
 
-    if (result?.error) {
-      setFormError(readableAuthError(result.error, "Registration failed. Please try again."));
-      return;
+      toast.success("Your customer account is ready.");
+      router.replace(dashboardPathForRole("customer"));
+      router.refresh();
+    } catch {
+      setFormError("Registration timed out or the server was unavailable. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
-
-    toast.success("Your customer account is ready.");
-    router.push(dashboardPathForRole("customer"));
-    router.refresh();
   }
 
   if (isPending || data?.session) {

@@ -1,13 +1,22 @@
 "use client";
 
-import { authClient } from "./auth-client";
+import { authClient, safeSignOut } from "./auth-client";
 import { clientEnv } from "./env";
 
 /** Returns the BetterAuth JWT used by the Express API. */
 export async function getAccessToken(): Promise<string | null> {
-  const { data, error } = await authClient.token();
-  if (error || !data?.token) return null;
-  return data.token;
+  try {
+    const result = await Promise.race([
+      authClient.token(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Authentication token request timed out")), 10_000),
+      ),
+    ]);
+    if (result.error || !result.data?.token) return null;
+    return result.data.token;
+  } catch {
+    return null;
+  }
 }
 
 /** Calls the CaterPro Express API with the current user's JWT attached. */
@@ -18,9 +27,23 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  return fetch(`${clientEnv.apiUrl}${path}`, {
+  const response = await fetch(`${clientEnv.apiUrl}${path}`, {
     ...init,
     headers,
     credentials: "include",
   });
+
+  if (response.status === 401) {
+    const payload = await response.clone().json().catch(() => null) as
+      | { code?: string }
+      | null;
+    if (
+      payload?.code === "USER_NOT_FOUND" ||
+      payload?.code === "INVALID_TOKEN"
+    ) {
+      await safeSignOut();
+    }
+  }
+
+  return response;
 }

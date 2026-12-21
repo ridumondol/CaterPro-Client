@@ -194,3 +194,33 @@ test("Password reset email delivery rejects missing configuration and uses Resen
   if (previousFrom === undefined) delete process.env.EMAIL_FROM;
   else process.env.EMAIL_FROM = previousFrom;
 });
+
+test("Email login has a timeout and refreshes the session role", async () => {
+  const source = await readFile(
+    new URL("../src/components/auth/login-form.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /Sign-in timed out/);
+  assert.match(source, /authClient\.getSession/);
+  assert.match(source, /sessionWaitTimedOut/);
+  assert.match(source, /resolveDashboardPath\(role\)/);
+});
+
+test("Social login uses the deployed app callback and a timeout", async () => {
+  const source = await readFile(
+    new URL("../src/components/google-auth-button.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /Social sign-in timed out/);
+  assert.match(source, /callbackURL: `\$\{clientEnv\.appUrl\}\/dashboard`/);
+});
+
+test("Stale sessions sign out and redirect to login", async () => {
+  const source = await readFile(
+    new URL("../src/components/auth-guard.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /safeSignOut/);
+  assert.match(source, /session could not be loaded/);
+  assert.match(source, /\/login\?next=/);
+});

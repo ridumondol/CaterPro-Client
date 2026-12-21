@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
-import { authClient } from "@/lib/auth-client";
+import { authClient, safeSignOut } from "@/lib/auth-client";
 import { dashboardPathForRole, normalizeRole, roleLabels, type UserRole } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { Brand } from "@/components/brand";
@@ -57,7 +57,7 @@ export function SiteHeader() {
 
   async function handleSignOut() {
     setSigningOut(true);
-    const result = await authClient.signOut();
+    const result = await safeSignOut();
     setSigningOut(false);
     if (result?.error) {
       toast.error(result.error.message ?? "Logout failed. Please try again.");
