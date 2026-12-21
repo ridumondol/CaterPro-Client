@@ -243,4 +243,5 @@ test("Login rejects mismatched dashboard role targets", async () => {
   assert.match(source, /canUseNext/);
   assert.match(source, /attempt < 2/);
   assert.match(source, /requestedRole === sessionRole/);
+  assert.match(source, /window\.location\.replace\(destinationUrl\)/);
 });

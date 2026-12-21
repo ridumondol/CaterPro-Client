@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
@@ -19,7 +19,6 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { data, isPending } = authClient.useSession();
   const [email, setEmail] = useState("");
@@ -29,6 +28,7 @@ export function LoginForm() {
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [sessionWaitTimedOut, setSessionWaitTimedOut] = useState(false);
+  const navigationStarted = useRef(false);
 
   const requestedNext = searchParams.get("next");
   const nextPath =
@@ -43,22 +43,24 @@ export function LoginForm() {
   }, [isPending]);
 
   useEffect(() => {
-    if (isPending || !data?.session) return;
+    if (isPending || !data?.session || navigationStarted.current) return;
     let active = true;
     const sessionRole = normalizeRole(data.user.role);
     resolveDashboardPath(sessionRole ?? "customer").then((path) => {
       if (!active) return;
+      navigationStarted.current = true;
       if (nextPath?.startsWith("/dashboard/")) {
         const requestedRole = normalizeRole(nextPath.split("/")[2]);
-        router.replace(requestedRole === sessionRole ? nextPath : path);
+        const destination = requestedRole === sessionRole ? nextPath : path;
+        window.location.replace(destination);
         return;
       }
-      router.replace(nextPath || path);
+      window.location.replace(nextPath || path);
     });
     return () => {
       active = false;
     };
-  }, [data?.session, data?.user?.role, isPending, nextPath, router]);
+  }, [data?.session, data?.user?.role, isPending, nextPath]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,9 +115,10 @@ export function LoginForm() {
       const canUseNext =
         !nextPath?.startsWith("/dashboard/") ||
         normalizeRole(nextPath.split("/")[2]) === role;
+      const destinationUrl = canUseNext ? nextPath || destination : destination;
       toast.success("Welcome back to CaterPro.");
-      router.replace(canUseNext ? nextPath || destination : destination);
-      router.refresh();
+      navigationStarted.current = true;
+      window.location.replace(destinationUrl);
     } catch {
       setFormError("Sign in timed out or the server was unavailable. Please try again.");
     } finally {
