@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { getSocialProviders } from "../src/lib/auth.ts";
+import { getSocialProviders, sendPasswordResetEmail } from "../src/lib/auth.ts";
+import { forgotPasswordSchema, resetPasswordSchema } from "../src/lib/validation.ts";
 
 test("OAuth buttons render when their provider is enabled", async () => {
   const source = await readFile(
@@ -104,4 +105,92 @@ test("Google and GitHub can be configured independently", () => {
     google: { clientId: "google-id", clientSecret: "google-secret" },
     github: { clientId: "github-id", clientSecret: "github-secret" },
   });
+});
+
+test("Forgot password accepts only a valid email", () => {
+  assert.equal(forgotPasswordSchema.safeParse({ email: "invalid" }).success, false);
+  assert.equal(
+    forgotPasswordSchema.safeParse({ email: "member@caterpro.com" }).success,
+    true,
+  );
+});
+
+test("Reset password enforces strength and confirmation", () => {
+  assert.equal(
+    resetPasswordSchema.safeParse({
+      password: "short",
+      confirmPassword: "short",
+    }).success,
+    false,
+  );
+  assert.equal(
+    resetPasswordSchema.safeParse({
+      password: "Cater123!",
+      confirmPassword: "Cater124!",
+    }).success,
+    false,
+  );
+  assert.equal(
+    resetPasswordSchema.safeParse({
+      password: "Cater123!",
+      confirmPassword: "Cater123!",
+    }).success,
+    true,
+  );
+});
+
+test("Password reset configuration expires tokens and revokes sessions", async () => {
+  const source = await readFile(
+    new URL("../src/lib/auth.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /resetPasswordTokenExpiresIn: 3600/);
+  assert.match(source, /revokeSessionsOnPasswordReset: true/);
+  assert.match(source, /sendResetPassword:/);
+  assert.match(source, /"\/request-password-reset"/);
+});
+
+test("Password reset email delivery rejects missing configuration and uses Resend", async () => {
+  const previousKey = process.env.RESEND_API_KEY;
+  const previousFrom = process.env.EMAIL_FROM;
+  const previousFetch = globalThis.fetch;
+  delete process.env.RESEND_API_KEY;
+  delete process.env.EMAIL_FROM;
+
+  await assert.rejects(
+    () => sendPasswordResetEmail({
+      user: { name: "Test Member", email: "member@caterpro.com" },
+      url: "https://client.example/reset-password?token=hidden",
+      token: "hidden",
+    }),
+    /not configured/,
+  );
+
+  process.env.RESEND_API_KEY = "test-resend-key";
+  process.env.EMAIL_FROM = "CaterPro <noreply@example.com>";
+  let request;
+  globalThis.fetch = async (url, options) => {
+    request = { url, options };
+    return new Response(JSON.stringify({ id: "email-test" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  await sendPasswordResetEmail({
+    user: { name: "Test Member", email: "member@caterpro.com" },
+    url: "https://client.example/reset-password?token=hidden",
+    token: "hidden",
+  });
+
+  assert.equal(request.url, "https://api.resend.com/emails");
+  const body = JSON.parse(request.options.body);
+  assert.equal(body.to[0], "member@caterpro.com");
+  assert.match(body.html, /Reset your password/);
+
+  globalThis.fetch = previousFetch;
+  if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+  else process.env.RESEND_API_KEY = previousKey;
+  if (previousFrom === undefined) delete process.env.EMAIL_FROM;
+  else process.env.EMAIL_FROM = previousFrom;
 });

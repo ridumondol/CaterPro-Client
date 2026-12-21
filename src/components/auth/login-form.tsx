@@ -96,7 +96,18 @@ export function LoginForm() {
             aria-describedby={errors.email ? "login-email-error" : undefined}
           />
         </Field>
-        <Field label="Password" htmlFor="login-password" error={errors.password} required>
+        <div className="flex items-center justify-between">
+          <label htmlFor="login-password" className="text-sm font-medium text-ink-800">
+            Password <span aria-hidden="true" className="text-red-600">*</span>
+          </label>
+          <Link
+            href="/forgot-password"
+            className="text-sm font-semibold text-brand-700 hover:text-brand-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+          >
+            Forgot password?
+          </Link>
+        </div>
+        <Field htmlFor="login-password" error={errors.password} required>
           <div className="relative">
             <Input
               id="login-password"

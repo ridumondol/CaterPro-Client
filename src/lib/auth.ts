@@ -50,6 +50,54 @@ export function getSocialProviders(env: SocialProviderEnv = process.env) {
   return providers;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export async function sendPasswordResetEmail(
+  data: {
+    user: { name?: string; email: string };
+    url: string;
+    token: string;
+  },
+): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  if (!apiKey || !from) {
+    throw new Error("Password reset email delivery is not configured");
+  }
+
+  const name = escapeHtml(data.user.name?.trim() || "CaterPro member");
+  const resetUrl = escapeHtml(data.url);
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [data.user.email],
+      subject: "Reset your CaterPro password",
+      html: `
+        <p>Hello ${name},</p>
+        <p>We received a request to reset your CaterPro password.</p>
+        <p><a href="${resetUrl}">Reset your password</a></p>
+        <p>This link expires in one hour and can only be used once.</p>
+        <p>If you did not request this, you can ignore this email.</p>
+      `.trim(),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Password reset email could not be delivered");
+  }
+}
+
 function createAuth() {
   const baseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
   if (process.env.NODE_ENV === "production") {
@@ -111,6 +159,20 @@ function createAuth() {
       enabled: true,
       minPasswordLength: 8,
       maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 3600,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async (data) => sendPasswordResetEmail(data),
+    },
+    rateLimit: {
+      enabled: process.env.NODE_ENV === "production",
+      window: 60,
+      max: 100,
+      customRules: {
+        "/request-password-reset": {
+          window: 600,
+          max: 3,
+        },
+      },
     },
     socialProviders: getSocialProviders(),
     user: {

@@ -8,6 +8,19 @@ TBD after deployment
 
 ## Key Features
 - Email/password sign-in and optional Google OAuth through BetterAuth with the MongoDB adapter.
+- Forgot-password and reset-password flows use BetterAuth verification tokens, expire after one hour, and revoke sessions after a successful reset.
+- Password reset email delivery uses Resend with `RESEND_API_KEY` and `EMAIL_FROM`; leave both unset only for local development where mail delivery is intentionally unavailable.
+
+## Password Reset Configuration
+
+Password reset emails use Resend. Configure these variables in the Vercel project:
+
+- `RESEND_API_KEY`: a Resend API key.
+- `EMAIL_FROM`: a verified Resend sender, for example `CaterPro <noreply@your-verified-domain.example>`.
+- Keep `BETTER_AUTH_URL` set to the public frontend origin.
+- Keep `NEXT_PUBLIC_APP_URL` set to the public frontend origin.
+
+Resend requires domain verification before production mail can be sent from a custom sender. Without `RESEND_API_KEY` or `EMAIL_FROM`, BetterAuth returns a delivery failure instead of claiming an email was sent.
 - New users always receive the `customer` role; privileged roles cannot be self-assigned.
 - JWT access-token helper that attaches `Authorization: Bearer <JWT>` to Express API requests.
 - Role-scoped dashboards: customer bookings/payments/reviews, manager catalogue and booking workflow, admin users/categories/contact inbox.
@@ -32,7 +45,7 @@ TBD after deployment
 Optional public display variables: `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_SOCIAL_FACEBOOK`, `NEXT_PUBLIC_SOCIAL_INSTAGRAM`, `NEXT_PUBLIC_SOCIAL_X`. Unset values hide the corresponding footer and contact-page items.
 
 ## Verification
-- `npm test`: 10 tests passed.
+- `npm test`: 15 tests passed.
 - `npm run typecheck`: passed.
 - `npm run lint`: passed.
 - `npm run build`: passed.
