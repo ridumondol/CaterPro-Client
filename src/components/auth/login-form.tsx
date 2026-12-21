@@ -11,6 +11,7 @@ import { normalizeRole } from "@/lib/roles";
 import { loginSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
 import { GoogleAuthButton } from "@/components/google-auth-button";
+import { GitHubAuthButton } from "@/components/github-auth-button";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -124,6 +125,7 @@ export function LoginForm() {
       </div>
 
       <GoogleAuthButton mode="login" />
+      <GitHubAuthButton mode="login" />
 
       <p className="mt-8 text-center text-sm text-ink-600">
         New to CaterPro? <Link href="/register" className="font-semibold text-brand-700 hover:underline">Create an account</Link>

@@ -29,14 +29,25 @@ function requireMongoDatabase(): { uri: string; dbName: string } {
   return { uri, dbName };
 }
 
-type GoogleSocialProviderEnv = Record<string, string | undefined>;
+type SocialProviderEnv = Record<string, string | undefined>;
 
-/** Google OAuth is optional; skip it when credentials are not configured. */
-export function getSocialProviders(env: GoogleSocialProviderEnv = process.env) {
-  const clientId = env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) return {};
-  return { google: { clientId, clientSecret } };
+/** Social OAuth providers are optional; skip any that are not configured. */
+export function getSocialProviders(env: SocialProviderEnv = process.env) {
+  const providers: Record<string, { clientId: string; clientSecret: string }> = {};
+
+  const googleClientId = env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  if (googleClientId && googleClientSecret) {
+    providers.google = { clientId: googleClientId, clientSecret: googleClientSecret };
+  }
+
+  const githubClientId = env.GITHUB_CLIENT_ID?.trim();
+  const githubClientSecret = env.GITHUB_CLIENT_SECRET?.trim();
+  if (githubClientId && githubClientSecret) {
+    providers.github = { clientId: githubClientId, clientSecret: githubClientSecret };
+  }
+
+  return providers;
 }
 
 function createAuth() {

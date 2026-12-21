@@ -10,6 +10,7 @@ import { dashboardPathForRole } from "@/lib/roles";
 import { signupSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
 import { GoogleAuthButton } from "@/components/google-auth-button";
+import { GitHubAuthButton } from "@/components/github-auth-button";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -116,6 +117,7 @@ export function RegisterForm() {
       </div>
 
       <GoogleAuthButton mode="signup" />
+      <GitHubAuthButton mode="signup" />
 
       <p className="mt-8 text-center text-sm text-ink-600">
         Already have an account? <Link href="/login" className="font-semibold text-brand-700 hover:underline">Sign in</Link>
