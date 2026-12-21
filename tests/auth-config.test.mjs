@@ -202,7 +202,6 @@ test("Email login has a timeout and refreshes the session role", async () => {
   );
   assert.match(source, /Sign-in timed out/);
   assert.match(source, /authClient\.getSession/);
-  assert.match(source, /sessionWaitTimedOut/);
   assert.match(source, /resolveDashboardPath\(role\)/);
 });
 
@@ -215,13 +214,14 @@ test("Social login uses the deployed app callback and a timeout", async () => {
   assert.match(source, /callbackURL: `\$\{clientEnv\.appUrl\}\/dashboard`/);
 });
 
-test("Stale sessions sign out and redirect to login", async () => {
+test("Only genuine invalid sessions sign out; hydration stays hydrated", async () => {
   const source = await readFile(
     new URL("../src/components/auth-guard.tsx", import.meta.url),
     "utf8",
   );
   assert.match(source, /safeSignOut/);
-  assert.match(source, /session could not be loaded/);
+  assert.match(source, /genuineSessionError/);
+  assert.doesNotMatch(source, /session could not be loaded/);
   assert.match(source, /\/login\?next=/);
 });
 
@@ -243,5 +243,34 @@ test("Login rejects mismatched dashboard role targets", async () => {
   assert.match(source, /canUseNext/);
   assert.match(source, /attempt < 2/);
   assert.match(source, /requestedRole === sessionRole/);
-  assert.match(source, /window\.location\.replace\(destinationUrl\)/);
+  assert.match(source, /router\.replace\(destinationUrl\)/);
+});
+
+test("Session hydration and cookie persistence do not depend on JWT synchronization", async () => {
+  const authSource = await readFile(
+    new URL("../src/lib/auth.ts", import.meta.url),
+    "utf8",
+  );
+  const clientSource = await readFile(
+    new URL("../src/lib/auth-client.ts", import.meta.url),
+    "utf8",
+  );
+  const loginSource = await readFile(
+    new URL("../src/components/auth/login-form.tsx", import.meta.url),
+    "utf8",
+  );
+  const guardSource = await readFile(
+    new URL("../src/components/auth-guard.tsx", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(authSource, /const baseURL = appUrl/);
+  assert.match(authSource, /httpOnly: true/);
+  assert.match(authSource, /sameSite: "lax"/);
+  assert.match(authSource, /secure: process\.env\.NODE_ENV === "production"/);
+  assert.match(clientSource, /credentials: "include"/);
+  assert.doesNotMatch(loginSource, /getAccessToken/);
+  assert.doesNotMatch(loginSource, /sessionWaitTimedOut/);
+  assert.doesNotMatch(guardSource, /setTimeout\(async \(\) => \{/);
+  assert.match(guardSource, /genuineSessionError/);
 });

@@ -54,16 +54,6 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
       : status;
 
   useEffect(() => {
-    if (!isPending) return;
-    const timeout = window.setTimeout(async () => {
-      await safeSignOut();
-      toast.info("Your session could not be loaded. Please sign in again.");
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-    }, 12_000);
-    return () => window.clearTimeout(timeout);
-  }, [isPending, pathname, router]);
-
-  useEffect(() => {
     if (isPending || !hasSession) return;
 
     let active = true;
@@ -76,15 +66,27 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
         const token = await getAccessToken();
         if (!token) {
           if (active) {
-            await safeSignOut();
-            setStatus("unauthenticated");
-            router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+            setMessage("We could not prepare secure API access. Please try again.");
+            setStatus("error");
           }
           return;
         }
 
         const meResponse = await apiFetch("/auth/me");
         if (meResponse.status === 401) {
+          const payload = (await meResponse.clone().json().catch(() => null)) as
+            | { code?: string }
+            | null;
+          const genuineSessionError =
+            payload?.code === "INVALID_TOKEN" ||
+            payload?.code === "USER_NOT_FOUND";
+          if (!genuineSessionError) {
+            if (active) {
+              setMessage("We could not verify your session with the server. Please try again.");
+              setStatus("error");
+            }
+            return;
+          }
           if (active) {
             await safeSignOut();
             toast.info("Your previous session has expired. Please sign in again.");

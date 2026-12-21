@@ -99,7 +99,9 @@ export async function sendPasswordResetEmail(
 }
 
 function createAuth() {
-  const baseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
+  const configuredBaseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || configuredBaseURL).replace(/\/$/, "");
+  const baseURL = appUrl;
   if (process.env.NODE_ENV === "production") {
     let parsedBase: URL;
     try {
@@ -118,9 +120,8 @@ function createAuth() {
       throw new Error("Production environment variable BETTER_AUTH_URL must be a non-localhost http/https URL");
     }
   }
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || baseURL).replace(/\/$/, "");
-  const issuer = (process.env.BETTER_AUTH_ISSUER || baseURL).replace(/\/$/, "");
-  const audience = (process.env.BETTER_AUTH_AUDIENCE || baseURL).replace(/\/$/, "");
+  const issuer = baseURL;
+  const audience = baseURL;
 
   const mongo = requireMongoDatabase();
   const mongoClient = new MongoClient(mongo.uri, {
@@ -145,7 +146,12 @@ function createAuth() {
         httpOnly: true,
         sameSite: "lax",
         secure: process.env.NODE_ENV === "production",
+        path: "/",
       },
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
     },
     account: {
       accountLinking: {

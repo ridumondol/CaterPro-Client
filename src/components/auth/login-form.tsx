@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { resolveDashboardPath } from "@/lib/dashboard";
-import { getAccessToken } from "@/lib/api";
 import { normalizeRole } from "@/lib/roles";
 import { loginSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
@@ -19,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 
 export function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { data, isPending } = authClient.useSession();
   const [email, setEmail] = useState("");
@@ -27,7 +27,6 @@ export function LoginForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [sessionWaitTimedOut, setSessionWaitTimedOut] = useState(false);
   const navigationStarted = useRef(false);
 
   const requestedNext = searchParams.get("next");
@@ -35,12 +34,6 @@ export function LoginForm() {
     requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
       ? requestedNext
       : null;
-
-  useEffect(() => {
-    if (!isPending) return;
-    const timeout = window.setTimeout(() => setSessionWaitTimedOut(true), 12_000);
-    return () => window.clearTimeout(timeout);
-  }, [isPending]);
 
   useEffect(() => {
     if (isPending || !data?.session || navigationStarted.current) return;
@@ -52,15 +45,15 @@ export function LoginForm() {
       if (nextPath?.startsWith("/dashboard/")) {
         const requestedRole = normalizeRole(nextPath.split("/")[2]);
         const destination = requestedRole === sessionRole ? nextPath : path;
-        window.location.replace(destination);
+        router.replace(destination);
         return;
       }
-      window.location.replace(nextPath || path);
+      router.replace(nextPath || path);
     });
     return () => {
       active = false;
     };
-  }, [data?.session, data?.user?.role, isPending, nextPath]);
+  }, [data?.session, data?.user?.role, isPending, nextPath, router]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,7 +82,6 @@ export function LoginForm() {
         return;
       }
 
-      let role: "customer" | "manager" | "admin" = "customer";
       let sessionRole: "customer" | "manager" | "admin" | null = null;
       for (let attempt = 0; attempt < 3 && !sessionRole; attempt += 1) {
         const session = await Promise.race([
@@ -103,14 +95,7 @@ export function LoginForm() {
           await new Promise((resolve) => window.setTimeout(resolve, 300));
         }
       }
-      if (sessionRole) role = sessionRole;
-
-      const token = await getAccessToken();
-      if (!token) {
-        setFormError("Sign-in succeeded, but the session could not be prepared. Please try again.");
-        return;
-      }
-
+      const role = sessionRole ?? "customer";
       const destination = await resolveDashboardPath(role);
       const canUseNext =
         !nextPath?.startsWith("/dashboard/") ||
@@ -118,7 +103,7 @@ export function LoginForm() {
       const destinationUrl = canUseNext ? nextPath || destination : destination;
       toast.success("Welcome back to CaterPro.");
       navigationStarted.current = true;
-      window.location.replace(destinationUrl);
+      router.replace(destinationUrl);
     } catch {
       setFormError("Sign in timed out or the server was unavailable. Please try again.");
     } finally {
@@ -126,7 +111,7 @@ export function LoginForm() {
     }
   }
 
-  if ((isPending && !sessionWaitTimedOut) || data?.session) {
+  if (isPending || data?.session) {
     return <div className="flex min-h-64 items-center justify-center"><Spinner label="Checking your session" className="text-brand-700" /></div>;
   }
 

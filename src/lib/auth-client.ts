@@ -7,6 +7,9 @@ import type { CaterProAuth } from "./auth";
 
 export const authClient = createAuthClient({
   baseURL: clientEnv.appUrl,
+  fetchOptions: {
+    credentials: "include",
+  },
   plugins: [inferAdditionalFields<CaterProAuth>(), jwtClient()],
 });
 
