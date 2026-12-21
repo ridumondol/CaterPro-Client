@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { getPackages, type CateringPackage, type PackageListResult } from "@/lib/packages";
+import { caterproApi, type CategoryRecord } from "@/lib/caterpro-api";
 
 interface Filters {
   search: string;
@@ -29,14 +30,6 @@ const initialFilters: Filters = {
   page: 1,
 };
 
-const categoryOptions = [
-  "Wedding Catering",
-  "Corporate Catering",
-  "Birthday Party Catering",
-  "Outdoor Event Catering",
-  "Family Gathering Catering",
-];
-
 const unavailableMessage = "The package service is not available right now.";
 
 function keyForFilters(filters: Filters): string {
@@ -54,6 +47,7 @@ export function PackagesBrowser() {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [results, setResults] = useState<Record<string, PackageListResult>>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [categoryOptions, setCategoryOptions] = useState<CategoryRecord[]>([]);
 
   const filterKey = keyForFilters(filters);
   const result = results[filterKey];
@@ -62,6 +56,21 @@ export function PackagesBrowser() {
   const items = result?.items ?? [];
   const total = result?.total ?? 0;
   const limit = result?.limit ?? 9;
+
+  useEffect(() => {
+    let active = true;
+    caterproApi
+      .getActiveCategories()
+      .then((categories) => {
+        if (active) setCategoryOptions(categories);
+      })
+      .catch(() => {
+        if (active) setCategoryOptions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -150,7 +159,7 @@ export function PackagesBrowser() {
             >
               <option value="">All categories</option>
               {categoryOptions.map((category) => (
-                <option key={category} value={category}>{category}</option>
+                <option key={category.id} value={category.slug || category.name}>{category.name}</option>
               ))}
             </Select>
           </Field>

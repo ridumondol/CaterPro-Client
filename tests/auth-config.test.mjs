@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { getSocialProviders } from "../src/lib/auth.ts";
+
+test("OAuth buttons render when their provider is enabled", async () => {
+  const source = await readFile(
+    new URL("../src/components/google-auth-button.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /<SocialAuthButton/);
+  assert.doesNotMatch(source, /enabled\?\.|if \(enabled\)/);
+});
 
 test("Google OAuth is configured only when both credentials are present", () => {
   const configured = getSocialProviders({

@@ -41,7 +41,7 @@ export function BookingRequestForm({
     e.preventDefault();
     if (!session?.user) {
       toast.error("Please log in as a customer to submit a booking request.");
-      router.push(`/login?redirect=/packages/${packageId}`);
+      router.push(`/login?next=${encodeURIComponent(`/packages/${packageId}`)}`);
       return;
     }
     if (!eventType.trim() || !eventDate || !eventLocation.trim()) {
@@ -82,7 +82,7 @@ export function BookingRequestForm({
         onClick={() => {
           if (!session?.user) {
             toast.message("Please log in to book this package.");
-            router.push(`/login?redirect=/packages/${packageId}`);
+            router.push(`/login?next=${encodeURIComponent(`/packages/${packageId}`)}`);
             return;
           }
           setOpen(true);

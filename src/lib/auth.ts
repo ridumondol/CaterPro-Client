@@ -91,6 +91,22 @@ function createAuth() {
     secret: requireEnv("BETTER_AUTH_SECRET"),
     trustedOrigins: [baseURL, appUrl],
     database: mongodbAdapter(mongoClient.db(dbName)),
+    advanced: {
+      useSecureCookies: process.env.NODE_ENV === "production",
+      defaultCookieAttributes: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
+    account: {
+      accountLinking: {
+        enabled: true,
+        disableImplicitLinking: false,
+        requireLocalEmailVerified: true,
+        trustedProviders: ["google", "github", "email-password"],
+      },
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,

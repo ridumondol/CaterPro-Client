@@ -10,9 +10,6 @@ interface SocialAuthButtonProps {
   mode: "login" | "signup";
   label: string;
   icon: React.ReactNode;
-  /** Whether the provider is configured. The calling component gates on this, so
-   * SocialAuthButton itself assumes enabled === true when rendered. */
-  enabled?: boolean;
 }
 
 export function SocialAuthButton({
@@ -20,7 +17,6 @@ export function SocialAuthButton({
   mode,
   label,
   icon,
-  enabled,
 }: SocialAuthButtonProps) {
   const [starting, setStarting] = useState(false);
 
@@ -41,8 +37,6 @@ export function SocialAuthButton({
       setStarting(false);
     }
   }
-
-  if (!enabled) return null;
 
   return (
     <Button

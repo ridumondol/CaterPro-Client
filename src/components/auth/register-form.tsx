@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
-import { dashboardPathForRole } from "@/lib/roles";
+import { dashboardPathForRole, normalizeRole } from "@/lib/roles";
 import { signupSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
 import { GoogleAuthButton } from "@/components/google-auth-button";
@@ -37,8 +37,8 @@ export function RegisterForm() {
 
   useEffect(() => {
     if (isPending || !data?.session) return;
-    router.replace(dashboardPathForRole("customer"));
-  }, [data, isPending, router]);
+    router.replace(dashboardPathForRole(normalizeRole(data.user.role) ?? "customer"));
+  }, [data?.session, data?.user?.role, isPending, router]);
 
   function setField(name: FieldName, value: string) {
     setValues((current) => ({ ...current, [name]: value }));

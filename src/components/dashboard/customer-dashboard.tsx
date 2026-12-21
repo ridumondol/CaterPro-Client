@@ -382,7 +382,10 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
       );
     }
     const canCancel = bookingDetail.status === "Pending";
-    const canPay = bookingDetail.status === "Completed" && bookingDetail.paymentStatus !== "Paid";
+    const canPay =
+      bookingDetail.status === "Completed" &&
+      bookingDetail.paymentStatus !== "Paid" &&
+      bookingDetail.paymentStatus !== "Refunded";
     return (
       <div className="space-y-6">
         <div>
@@ -459,7 +462,10 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
         <div className="space-y-4">
           {bookings.map((b) => {
             const canCancel = b.status === "Pending";
-            const canPay = b.status === "Completed" && b.paymentStatus !== "Paid";
+            const canPay =
+              b.status === "Completed" &&
+              b.paymentStatus !== "Paid" &&
+              b.paymentStatus !== "Refunded";
             const canReview = b.status === "Completed" && b.paymentStatus === "Paid";
             return (
               <Card key={b.id} className="p-5">

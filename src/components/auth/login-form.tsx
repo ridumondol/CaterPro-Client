@@ -28,7 +28,11 @@ export function LoginForm() {
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const nextPath = searchParams.get("next");
+  const requestedNext = searchParams.get("next");
+  const nextPath =
+    requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
+      ? requestedNext
+      : null;
 
   useEffect(() => {
     if (isPending || !data?.session) return;
@@ -64,7 +68,7 @@ export function LoginForm() {
       return;
     }
 
-    const destination = await resolveDashboardPath(normalizeRole(data?.user?.role) ?? "customer");
+    const destination = await resolveDashboardPath("customer");
     toast.success("Welcome back to CaterPro.");
     router.push(nextPath || destination);
     router.refresh();
