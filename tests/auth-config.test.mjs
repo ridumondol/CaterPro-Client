@@ -12,6 +12,25 @@ test("OAuth buttons render when their provider is enabled", async () => {
   assert.doesNotMatch(source, /enabled\?\.|if \(enabled\)/);
 });
 
+test("Social login buttons use a spaced vertical stack and official GitHub mark", async () => {
+  const loginSource = await readFile(
+    new URL("../src/components/auth/login-form.tsx", import.meta.url),
+    "utf8",
+  );
+  const registerSource = await readFile(
+    new URL("../src/components/auth/register-form.tsx", import.meta.url),
+    "utf8",
+  );
+  const githubSource = await readFile(
+    new URL("../src/components/github-auth-button.tsx", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(loginSource, /className="space-y-3"/);
+  assert.match(registerSource, /className="space-y-3"/);
+  assert.match(githubSource, /M12 \.297c-6\.63/);
+});
+
 test("Google OAuth is configured only when both credentials are present", () => {
   const configured = getSocialProviders({
     GOOGLE_CLIENT_ID: " test-client-id ",

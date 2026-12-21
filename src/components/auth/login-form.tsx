@@ -128,8 +128,10 @@ export function LoginForm() {
         <span className="h-px flex-1 bg-ink-100" />or<span className="h-px flex-1 bg-ink-100" />
       </div>
 
-      <GoogleAuthButton mode="login" />
-      <GitHubAuthButton mode="login" />
+      <div className="space-y-3">
+        <GoogleAuthButton mode="login" />
+        <GitHubAuthButton mode="login" />
+      </div>
 
       <p className="mt-8 text-center text-sm text-ink-600">
         New to CaterPro? <Link href="/register" className="font-semibold text-brand-700 hover:underline">Create an account</Link>

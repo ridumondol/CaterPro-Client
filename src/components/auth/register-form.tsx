@@ -116,8 +116,10 @@ export function RegisterForm() {
         <span className="h-px flex-1 bg-ink-100" />or<span className="h-px flex-1 bg-ink-100" />
       </div>
 
-      <GoogleAuthButton mode="signup" />
-      <GitHubAuthButton mode="signup" />
+      <div className="space-y-3">
+        <GoogleAuthButton mode="signup" />
+        <GitHubAuthButton mode="signup" />
+      </div>
 
       <p className="mt-8 text-center text-sm text-ink-600">
         Already have an account? <Link href="/login" className="font-semibold text-brand-700 hover:underline">Sign in</Link>
