@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch } from "./api";
+import { apiFetch, getAccessToken } from "./api";
 import { dashboardPathForRole, normalizeRole, type UserRole } from "./roles";
 
 interface MeResponse {
@@ -10,6 +10,9 @@ interface MeResponse {
 /** Resolves the dashboard route from the backend-confirmed role, never from a form value. */
 export async function resolveDashboardPath(fallbackRole: UserRole = "customer"): Promise<string> {
   try {
+    const token = await getAccessToken();
+    if (!token) return dashboardPathForRole(fallbackRole);
+
     const response = await Promise.race([
       apiFetch("/auth/me"),
       new Promise<never>((_, reject) =>

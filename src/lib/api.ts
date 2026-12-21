@@ -5,18 +5,21 @@ import { clientEnv } from "./env";
 
 /** Returns the BetterAuth JWT used by the Express API. */
 export async function getAccessToken(): Promise<string | null> {
-  try {
-    const result = await Promise.race([
-      authClient.token(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Authentication token request timed out")), 10_000),
-      ),
-    ]);
-    if (result.error || !result.data?.token) return null;
-    return result.data.token;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const result = await Promise.race([
+        authClient.token(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Authentication token request timed out")), 5_000),
+        ),
+      ]);
+      if (!result.error && result.data?.token) return result.data.token;
+    } catch {
+      // Retry session propagation once before returning unauthenticated.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
   }
+  return null;
 }
 
 /** Calls the CaterPro Express API with the current user's JWT attached. */
@@ -39,7 +42,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
       JSON.stringify({
         success: false,
         code: "UNAUTHORIZED",
-        message: "Authentication is required",
+        message: "Sign in is required",
       }),
       {
         status: 401,

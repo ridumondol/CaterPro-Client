@@ -232,7 +232,7 @@ test("Protected API calls do not issue requests without a JWT", async () => {
   );
   assert.match(source, /if \(!token && protectedPath\)/);
   assert.match(source, /code: "UNAUTHORIZED"/);
-  assert.match(source, /Authentication is required/);
+  assert.match(source, /Sign in is required/);
 });
 
 test("Login rejects mismatched dashboard role targets", async () => {

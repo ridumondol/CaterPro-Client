@@ -7,6 +7,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { resolveDashboardPath } from "@/lib/dashboard";
+import { getAccessToken } from "@/lib/api";
 import { normalizeRole } from "@/lib/roles";
 import { loginSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
@@ -101,6 +102,12 @@ export function LoginForm() {
         }
       }
       if (sessionRole) role = sessionRole;
+
+      const token = await getAccessToken();
+      if (!token) {
+        setFormError("Sign-in succeeded, but the session could not be prepared. Please try again.");
+        return;
+      }
 
       const destination = await resolveDashboardPath(role);
       const canUseNext =

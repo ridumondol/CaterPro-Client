@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { authClient, safeSignOut } from "@/lib/auth-client";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getAccessToken } from "@/lib/api";
 import { dashboardPathForRole, normalizeRole, roleLabels, type UserRole } from "@/lib/roles";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -73,6 +73,16 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
       setStatus("checking");
       setMessage("");
       try {
+        const token = await getAccessToken();
+        if (!token) {
+          if (active) {
+            await safeSignOut();
+            setStatus("unauthenticated");
+            router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+          }
+          return;
+        }
+
         const meResponse = await apiFetch("/auth/me");
         if (meResponse.status === 401) {
           if (active) {
