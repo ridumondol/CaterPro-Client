@@ -224,3 +224,23 @@ test("Stale sessions sign out and redirect to login", async () => {
   assert.match(source, /session could not be loaded/);
   assert.match(source, /\/login\?next=/);
 });
+
+test("Protected API calls do not issue requests without a JWT", async () => {
+  const source = await readFile(
+    new URL("../src/lib/api.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /if \(!token && protectedPath\)/);
+  assert.match(source, /code: "UNAUTHORIZED"/);
+  assert.match(source, /Authentication is required/);
+});
+
+test("Login rejects mismatched dashboard role targets", async () => {
+  const source = await readFile(
+    new URL("../src/components/auth/login-form.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /canUseNext/);
+  assert.match(source, /attempt < 2/);
+  assert.match(source, /requestedRole === sessionRole/);
+});

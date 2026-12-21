@@ -44,8 +44,15 @@ export function LoginForm() {
   useEffect(() => {
     if (isPending || !data?.session) return;
     let active = true;
-    resolveDashboardPath(normalizeRole(data.user.role) ?? "customer").then((path) => {
-      if (active) router.replace(nextPath || path);
+    const sessionRole = normalizeRole(data.user.role);
+    resolveDashboardPath(sessionRole ?? "customer").then((path) => {
+      if (!active) return;
+      if (nextPath?.startsWith("/dashboard/")) {
+        const requestedRole = normalizeRole(nextPath.split("/")[2]);
+        router.replace(requestedRole === sessionRole ? nextPath : path);
+        return;
+      }
+      router.replace(nextPath || path);
     });
     return () => {
       active = false;
@@ -80,18 +87,27 @@ export function LoginForm() {
       }
 
       let role: "customer" | "manager" | "admin" = "customer";
-      const session = await Promise.race([
-        authClient.getSession(),
-        new Promise<never>((_, reject) =>
-          window.setTimeout(() => reject(new Error("Session refresh timed out")), 10_000),
-        ),
-      ]);
-      const sessionRole = normalizeRole(session.data?.user?.role);
+      let sessionRole: "customer" | "manager" | "admin" | null = null;
+      for (let attempt = 0; attempt < 3 && !sessionRole; attempt += 1) {
+        const session = await Promise.race([
+          authClient.getSession(),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error("Session refresh timed out")), 10_000),
+          ),
+        ]);
+        sessionRole = normalizeRole(session.data?.user?.role);
+        if (!sessionRole && attempt < 2) {
+          await new Promise((resolve) => window.setTimeout(resolve, 300));
+        }
+      }
       if (sessionRole) role = sessionRole;
 
       const destination = await resolveDashboardPath(role);
+      const canUseNext =
+        !nextPath?.startsWith("/dashboard/") ||
+        normalizeRole(nextPath.split("/")[2]) === role;
       toast.success("Welcome back to CaterPro.");
-      router.replace(nextPath || destination);
+      router.replace(canUseNext ? nextPath || destination : destination);
       router.refresh();
     } catch {
       setFormError("Sign in timed out or the server was unavailable. Please try again.");

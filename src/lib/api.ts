@@ -23,6 +23,31 @@ export async function getAccessToken(): Promise<string | null> {
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await getAccessToken();
   const headers = new Headers(init.headers);
+  const protectedPath =
+    path.startsWith("/auth/") ||
+    path.startsWith("/users/") ||
+    path.startsWith("/admin/") ||
+    path.startsWith("/packages/mine") ||
+    path.startsWith("/bookings") ||
+    path.startsWith("/payments") ||
+    path.startsWith("/reviews") ||
+    path.startsWith("/analytics") ||
+    path.startsWith("/ai/");
+
+  if (!token && protectedPath) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        code: "UNAUTHORIZED",
+        message: "Authentication is required",
+      }),
+      {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  }
+
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
