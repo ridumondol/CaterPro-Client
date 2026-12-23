@@ -7,7 +7,7 @@ CaterPro is a catering service management platform that connects customers with 
 TBD after deployment
 
 ## Key Features
-- Email/password sign-in and optional Google OAuth through BetterAuth with the MongoDB adapter.
+- Email/password sign-in and optional Google and GitHub OAuth through BetterAuth with the MongoDB adapter. Configure each OAuth provider's client ID and secret to enable it; leave its credentials unset to disable that provider.
 - Forgot-password and reset-password flows use BetterAuth verification tokens, expire after one hour, and revoke sessions after a successful reset.
 - Password reset email delivery uses Resend with `RESEND_API_KEY` and `EMAIL_FROM`; leave both unset only for local development where mail delivery is intentionally unavailable.
 
@@ -37,7 +37,7 @@ Resend requires domain verification before production mail can be sent from a cu
 ## Local Setup
 1. Copy `.env.example` to `.env.local`.
 2. Set `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MONGODB_URI`, and `MONGODB_DB_NAME`.
-3. Google sign-in additionally uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; leave both unset to disable the provider.
+3. Google and GitHub sign-in additionally use `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`, respectively. Leave a provider's pair unset to disable it.
 4. `BETTER_AUTH_ISSUER` and `BETTER_AUTH_AUDIENCE` default to `BETTER_AUTH_URL` and must match the Express server verification settings. Auth routes are served under `/api/auth/*`, including the JWKS endpoint.
 5. Install dependencies with `npm install`, then start the development server with `npm run dev`.
 6. Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
@@ -45,7 +45,7 @@ Resend requires domain verification before production mail can be sent from a cu
 Optional public display variables: `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_SOCIAL_FACEBOOK`, `NEXT_PUBLIC_SOCIAL_INSTAGRAM`, `NEXT_PUBLIC_SOCIAL_X`. Unset values hide the corresponding footer and contact-page items.
 
 ## Verification
-- `npm test`: 15 tests passed.
+- `npm test`: 23 tests passed.
 - `npm run typecheck`: passed.
 - `npm run lint`: passed.
 - `npm run build`: passed.

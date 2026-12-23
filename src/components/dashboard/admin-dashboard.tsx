@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 
 const currency = new Intl.NumberFormat("en-BD", {
   style: "currency",
@@ -37,6 +38,7 @@ export function AdminDashboardView({ section }: { section: string }) {
   if (section === "transactions") return <AdminTransactionsSection />;
   if (section === "messages") return <AdminMessagesSection />;
   if (section === "profile") return <AdminProfileSection />;
+  if (section === "change-password") return <ChangePasswordSection />;
   return <AdminOverviewSection />;
 }
 
@@ -104,9 +106,12 @@ function AdminOverviewSection() {
 
 function AdminProfileSection() {
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [image, setImage] = useState("");
+  const [createdAt, setCreatedAt] = useState<Date | null>(null);
+  const [role, setRole] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -117,9 +122,14 @@ function AdminProfileSection() {
       .then((user) => {
         if (!active) return;
         setName(typeof user.name === "string" ? user.name : "");
+        setEmail(typeof user.email === "string" ? user.email : "");
         setPhone(typeof user.phone === "string" ? user.phone : "");
         setAddress(typeof user.address === "string" ? user.address : "");
         setImage(typeof user.image === "string" ? user.image : "");
+        setRole((user.role ?? "") as string);
+        setCreatedAt(
+          typeof user.createdAt === "string" ? new Date(user.createdAt) : user.createdAt instanceof Date ? user.createdAt : null
+        );
       })
       .catch((err) => {
         if (active) toast.error(err instanceof ApiError ? err.message : "Could not load profile.");
@@ -153,16 +163,19 @@ function AdminProfileSection() {
   if (loading) return <div className="flex justify-center py-16"><Spinner /></div>;
 
   return (
-    <Card className="max-w-xl p-6">
+    <Card className="max-w-2xl p-6">
       <h1 className="text-xl font-semibold text-ink-950">Admin profile</h1>
       <form onSubmit={handleSave} className="mt-5 space-y-4">
         <Field label="Full name" htmlFor="admin-name" required>
           <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
+        <Field label="Email address" htmlFor="admin-email" required>
+          <Input id="admin-email" type="email" value={email} readOnly />
+        </Field>
         <Field label="Phone" htmlFor="admin-phone">
           <Input id="admin-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
-        <Field label="Address" htmlFor="admin-address">
+        <Field label="Office/Location" htmlFor="admin-address">
           <Input id="admin-address" value={address} onChange={(e) => setAddress(e.target.value)} />
         </Field>
         <Field label="Profile image URL" htmlFor="admin-image">
@@ -170,6 +183,17 @@ function AdminProfileSection() {
         </Field>
         <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save changes"}</Button>
       </form>
+      {/* Display additional info below the form */}
+      {createdAt && (
+        <p className="mt-4 text-sm text-ink-500">
+          Account created: {new Date(createdAt).toLocaleDateString()}
+        </p>
+      )}
+      {role && (
+        <p className="mt-2 inline-block bg-brand-100 text-brand-600 text-xs font-medium px-2.5 py-0.5 rounded">
+          {role}
+        </p>
+      )}
     </Card>
   );
 }
@@ -656,3 +680,183 @@ function AdminMessagesSection() {
     </div>
   );
 }
+
+function ChangePasswordSection() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  // Handle password visibility toggle
+  const toggleCurrentPasswordVisibility = () => setShowCurrentPassword(!showCurrentPassword);
+  const toggleNewPasswordVisibility = () => setShowNewPassword(!showNewPassword);
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setFormErrors({});
+
+    // Validate current password (non-empty)
+    if (!currentPassword.trim()) {
+      setFormErrors((prev) => ({ ...prev, currentPassword: "Current password is required" }));
+      return;
+    }
+
+    // Validate new password minimum length and case requirements
+    if (!newPassword.trim()) {
+      setFormErrors((prev) => ({ ...prev, newPassword: "New password is required" }));
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setFormErrors((prev) => ({ ...prev, newPassword: "New password must be at least 6 characters" }));
+      return;
+    }
+
+    if (!/[a-z]/.test(newPassword)) {
+      setFormErrors((prev) => ({ ...prev, newPassword: "New password must contain at least one lowercase letter" }));
+      return;
+    }
+
+    if (!/[A-Z]/.test(newPassword)) {
+      setFormErrors((prev) => ({ ...prev, newPassword: "New password must contain at least one uppercase letter" }));
+      return;
+    }
+
+    // Validate confirm password
+    if (newPassword !== confirmPassword) {
+      setFormErrors((prev) => ({ ...prev, confirmPassword: "Passwords do not match" }));
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await caterproApi.changePassword({
+        currentPassword: currentPassword.trim(),
+        newPassword: newPassword.trim(),
+      });
+      toast.success("Password changed successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not change password.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) return <div className="flex justify-center py-16"><Spinner /></div>;
+
+  return (
+    <Card className="max-w-lg p-6">
+      <h1 className="text-xl font-semibold text-ink-950">Change password</h1>
+      <form onSubmit={handleChangePassword} className="mt-5 space-y-4">
+        <Field label="Current password" htmlFor="current-password">
+          <Input
+            id="current-password"
+            type={showCurrentPassword ? "text" : "password"}
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+          {formErrors.currentPassword && (
+            <p id="current-password-error" role="alert" className="text-sm text-red-600 mt-1">
+              {formErrors.currentPassword}
+            </p>
+          )}
+        </Field>
+
+        <Field label="New password" htmlFor="new-password">
+          <Input
+            id="new-password"
+            type={showNewPassword ? "text" : "password"}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          {formErrors.newPassword && (
+            <p id="new-password-error" role="alert" className="text-sm text-red-600 mt-1">
+              {formErrors.newPassword}
+            </p>
+          )}
+        </Field>
+
+        <Field label="Confirm new password" htmlFor="confirm-password">
+          <Input
+            id="confirm-password"
+            type={showNewPassword ? "text" : "password"}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+          {formErrors.confirmPassword && (
+            <p id="confirm-password-error" role="alert" className="text-sm text-red-600 mt-1">
+              {formErrors.confirmPassword}
+            </p>
+          )}
+        </Field>
+
+        <div className="flex items-center justify-between">
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={toggleCurrentPasswordVisibility}
+              className="h-4 w-4 p-0 rounded-md transition-colors"
+              aria-label="Toggle current password visibility"
+            >
+              {showCurrentPassword ? (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4 text-brand-600"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path d="M13.586 7.586a1 1 0 0 1 1.414 0l3a3a3 0 0 1 0 4.242l-3 3a1 1 0 0 1-1.414-1.414L19.172 13H7a1 1 0 0 1-1-1v-4.172l5.954-5.954a1 1 0 0 1 0 1.414zM7 17a1 1 0 0 1-1-1v-1.172l5.954-5.954A6.002 6.002 0 0 0 13 6.091l-1.088-.458a1 1 0 0 1-.707-1.707l-5.48 5.48a1 1 0 0 1-1.414 0L2 15a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h4.172l-5.954-5.954A6.002 6.002 0 0 0 7 17z" />
+                </svg>
+              ) : (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4 text-brand-600"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path d="M13.586 7.586a1 1 0 0 1 1.414 0l3a3a3 0 0 1 0 4.242l-3 3a1 1 0 0 1-1.414-1.414L19.172 13H7a1 1 0 0 1-1-1v-4.172l5.954-5.954a1 1 0 0 1 0 1.414zM7 17a1 1 0 0 1-1-1v-1.172l5.954-5.954A6.002 6.002 0 0 0 13 6.091l-1.088-.458a1 1 0 0 1-.707-1.707l-5.48 5.48a1 1 0 0 1-1.414 0L2 15a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h4.172l-5.954-5.954A6.002 6.002 0 0 0 7 17z" />
+                </svg>
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={toggleNewPasswordVisibility}
+              className="h-4 w-4 p-0 rounded-md transition-colors"
+              aria-label="Toggle new password visibility"
+            >
+              {showNewPassword ? (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4 text-brand-600"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path d="M13.586 7.586a1 1 0 0 1 1.414 0l3a3a3 0 0 1 0 4.242l-3 3a1 1 0 0 1-1.414-1.414L19.172 13H7a1 1 0 0 1-1-1v-4.172l5.954-5.954a1 1 0 0 1 0 1.414zM7 17a1 1 0 0 1-1-1v-1.172l5.954-5.954A6.002 6.002 0 0 0 13 6.091l-1.088-.458a1 1 0 0 1-.707-1.707l-5.48 5.48a1 1 0 0 1-1.414 0L2 15a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h4.172l-5.954-5.954A6.002 6.002 0 0 0 7 17z" />
+                </svg>
+              ) : (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4 text-brand-600"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path d="M13.586 7.586a1 1 0 0 1 1.414 0l3a3a3 0 0 1 0 4.242l-3 3a1 1 0 0 1-1.414-1.414L19.172 13H7a1 1 0 0 1-1-1v-4.172l5.954-5.954a1 1 0 0 1 0 1.414zM7 17a1 1 0 0 1-1-1v-1.172l5.954-5.954A6.002 6.002 0 0 0 13 6.091l-1.088-.458a1 1 0 0 1-.707-1.707l-5.48 5.48a1 1 0 0 1-1.414 0L2 15a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h4.172l-5.954-5.954A6.002 6.002 0 0 0 7 17z" />
+                </svg>
+              )}
+            </Button>
+          </div>
+          <Button type="submit" disabled={loading}>{"Saving..."}</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+

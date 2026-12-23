@@ -1,14 +1,21 @@
-const DISALLOWED_PROD_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
+import { isLoopbackHost } from "./mongo-host.ts";
 
-function isLocalHost(hostname: string): boolean {
-  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return DISALLOWED_PROD_HOSTS.has(normalized);
+export function isLocalBuildEnvironment(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (
+    env.NODE_ENV === "production" &&
+    env.NEXT_PHASE === "phase-production-build" &&
+    env.VERCEL !== "1"
+  );
 }
 
 function readPublicUrl(name: string, rawValue: string | undefined, devDefault: string): string {
   const trimmed = rawValue?.trim() ?? "";
 
   if (process.env.NODE_ENV !== "production") {
+    return trimmed || devDefault;
+  }
+
+  if (isLocalBuildEnvironment()) {
     return trimmed || devDefault;
   }
 
@@ -27,7 +34,7 @@ function readPublicUrl(name: string, rawValue: string | undefined, devDefault: s
     throw new Error(`Invalid production environment variable (must use http or https): ${name}`);
   }
 
-  if (isLocalHost(parsed.hostname)) {
+  if (isLoopbackHost(parsed.hostname)) {
     throw new Error(`Production environment variable ${name} must not point to localhost or a loopback address`);
   }
 

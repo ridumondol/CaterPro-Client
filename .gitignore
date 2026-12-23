@@ -41,5 +41,31 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Local backups, generated database files, and temporary artifacts
+*.backup
+*.bak
+*.dump
+*.bson
+*.bson.gz
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+*.temp
+*.swp
+*.swo
+/backups/
+/backup/
+
+# Local-only migration artifacts
+*.manifest
+*.manifest.*
+*.journal
+*.journal.*
+*.migration-tmp
+*.migration-tmp.*
+*.rollback-tmp
+*.rollback-tmp.*
+
 .vercel
 .env*

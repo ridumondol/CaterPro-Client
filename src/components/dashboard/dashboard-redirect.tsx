@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import { authClient, safeSignOut } from "@/lib/auth-client";
 import { resolveDashboardPath } from "@/lib/dashboard";
 import { normalizeRole } from "@/lib/roles";
 import { Spinner } from "@/components/ui/spinner";
@@ -15,7 +15,15 @@ export function DashboardRedirect() {
   useEffect(() => {
     if (isPending || !data?.session) return;
     let active = true;
-    resolveDashboardPath(sessionRole ?? "customer").then((path) => {
+    if (!sessionRole) {
+      void safeSignOut().finally(() => {
+        if (active) router.replace("/login");
+      });
+      return () => {
+        active = false;
+      };
+    }
+    resolveDashboardPath(sessionRole).then((path) => {
       if (active) router.replace(path);
     });
     return () => {

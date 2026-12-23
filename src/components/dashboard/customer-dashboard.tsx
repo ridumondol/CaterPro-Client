@@ -328,10 +328,12 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     }
   }
 
+  const [paymentGateway, setPaymentGateway] = useState<"stripe" | "sslcommerz">("sslcommerz");
+
   async function handlePay(id: string) {
     setBusyId(id);
     try {
-      const res = await caterproApi.initiatePayment(id);
+      const res = await caterproApi.initiatePayment(id, paymentGateway);
       if (res.gatewayUrl) {
         window.location.href = res.gatewayUrl;
       } else {
@@ -343,6 +345,10 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function paymentGatewayToggle(gateway: "stripe" | "sslcommerz") {
+    setPaymentGateway(gateway);
   }
 
   async function handleReviewSubmit(e: React.FormEvent) {
@@ -431,7 +437,31 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
               <Button size="sm" variant="ghost" disabled={busyId === bookingDetail.id} onClick={() => handleCancel(bookingDetail.id)}>Cancel booking</Button>
             ) : null}
             {canPay ? (
-              <Button size="sm" disabled={busyId === bookingDetail.id} onClick={() => handlePay(bookingDetail.id)}>Pay full amount</Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busyId === bookingDetail.id}
+                >
+                  {paymentGateway === "sslcommerz" ? "SSLCommerz" : "Stripe"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busyId === bookingDetail.id}
+                  onClick={() => paymentGatewayToggle("sslcommerz")}
+                >
+                  SSL
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busyId === bookingDetail.id}
+                  onClick={() => paymentGatewayToggle("stripe")}
+                >
+                  Stripe
+                </Button>
+              </>
             ) : null}
           </div>
         </Card>

@@ -142,6 +142,16 @@ export const caterproApi = {
     );
   },
 
+  async changePassword(body: { currentPassword: string; newPassword: string }): Promise<Record<string, unknown>> {
+    return parseJson(
+      await apiFetch("/auth/password-change", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  },
+
   // Packages
   async getMyPackages(): Promise<CateringPackage[]> {
     return parseJson(await apiFetch("/packages/mine"));
@@ -234,7 +244,7 @@ export const caterproApi = {
   },
 
   // Payments
-  async initiatePayment(bookingId: string): Promise<{
+  async initiatePayment(bookingId: string, gateway?: "stripe" | "sslcommerz"): Promise<{
     gatewayUrl?: string;
     transactionId: string;
     amount: number;
@@ -244,7 +254,7 @@ export const caterproApi = {
       await apiFetch("/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId }),
+        body: JSON.stringify({ bookingId, gateway }),
       }),
     );
   },
@@ -309,7 +319,12 @@ export const caterproApi = {
     if (params?.role) sp.set("role", params.role);
     if (params?.search) sp.set("search", params.search);
     const qs = sp.toString() ? `?${sp.toString()}` : "";
-    return parseJson(await apiFetch(`/admin/users${qs}`));
+    const raw = await apiFetch(`/admin/users${qs}`);
+    const payload = await raw.json();
+    // Server returns { items: [...], total: ..., page: ..., limit: ... }
+    // Extract the items array for the users list.
+    const items = Array.isArray(payload) ? payload : (payload?.items ?? []);
+    return items;
   },
 
   async createManager(body: {

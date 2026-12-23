@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
-import { authClient } from "@/lib/auth-client";
+import { authClient, safeSignOut } from "@/lib/auth-client";
 import { resolveDashboardPath } from "@/lib/dashboard";
 import { normalizeRole } from "@/lib/roles";
 import { loginSchema } from "@/lib/validation";
@@ -39,7 +39,15 @@ export function LoginForm() {
     if (isPending || !data?.session || navigationStarted.current) return;
     let active = true;
     const sessionRole = normalizeRole(data.user.role);
-    resolveDashboardPath(sessionRole ?? "customer").then((path) => {
+    if (!sessionRole) {
+      void safeSignOut().finally(() => {
+        if (active) router.replace("/login");
+      });
+      return () => {
+        active = false;
+      };
+    }
+    resolveDashboardPath(sessionRole).then((path) => {
       if (!active) return;
       navigationStarted.current = true;
       if (nextPath?.startsWith("/dashboard/")) {
@@ -95,11 +103,15 @@ export function LoginForm() {
           await new Promise((resolve) => window.setTimeout(resolve, 300));
         }
       }
-      const role = sessionRole ?? "customer";
-      const destination = await resolveDashboardPath(role);
+      if (!sessionRole) {
+        await safeSignOut();
+        setFormError("Sign-in succeeded, but your account role could not be verified. Please try again.");
+        return;
+      }
+      const destination = await resolveDashboardPath(sessionRole);
       const canUseNext =
         !nextPath?.startsWith("/dashboard/") ||
-        normalizeRole(nextPath.split("/")[2]) === role;
+        normalizeRole(nextPath.split("/")[2]) === sessionRole;
       const destinationUrl = canUseNext ? nextPath || destination : destination;
       toast.success("Welcome back to CaterPro.");
       navigationStarted.current = true;

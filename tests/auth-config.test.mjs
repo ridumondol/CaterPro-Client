@@ -3,6 +3,40 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { getSocialProviders, sendPasswordResetEmail } from "../src/lib/auth.ts";
 import { forgotPasswordSchema, resetPasswordSchema } from "../src/lib/validation.ts";
+import { isLocalBuildEnvironment } from "../src/lib/env.ts";
+import { isLoopbackHost, validateMongoDestination } from "../src/lib/mongo-host.ts";
+
+test("Local production build bypasses deployment-only public host guards", () => {
+  assert.equal(
+    isLocalBuildEnvironment({
+      NODE_ENV: "production",
+      NEXT_PHASE: "phase-production-build",
+      VERCEL: undefined,
+    }),
+    true,
+  );
+  assert.equal(
+    isLocalBuildEnvironment({
+      NODE_ENV: "production",
+      NEXT_PHASE: "phase-production-build",
+      VERCEL: "1",
+    }),
+    false,
+  );
+});
+
+test("production BetterAuth rejects loopback MongoDB destinations and accepts remote hosts", () => {
+  validateMongoDestination("mongodb+srv://cluster.example.invalid/caterpro", true);
+  assert.equal(isLoopbackHost("cluster.example.invalid"), false);
+  for (const host of ["localhost", "db.localhost", "127.0.0.1", "127.2.3.4", "0.0.0.0", "[::]", "[::1]", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]"]) {
+    assert.equal(isLoopbackHost(host), true);
+    assert.throws(
+      () => validateMongoDestination(`mongodb://${host}:27017/caterpro`, true),
+      /loopback host/,
+    );
+  }
+  assert.doesNotThrow(() => validateMongoDestination("mongodb://127.0.0.1:27017/caterpro_local", false));
+});
 
 test("OAuth buttons render when their provider is enabled", async () => {
   const source = await readFile(
@@ -150,12 +184,11 @@ test("Password reset configuration expires tokens and revokes sessions", async (
   assert.match(source, /"\/request-password-reset"/);
 });
 
-test("Password reset email delivery rejects missing configuration and uses Resend", async () => {
-  const previousKey = process.env.RESEND_API_KEY;
+test("Password reset email delivery rejects missing configuration and uses Brevo", async () => {
+  const previousKey = process.env.BREVO_API_KEY;
   const previousFrom = process.env.EMAIL_FROM;
   const previousFetch = globalThis.fetch;
-  delete process.env.RESEND_API_KEY;
-  delete process.env.EMAIL_FROM;
+  delete process.env.BREVO_API_KEY;
 
   await assert.rejects(
     () => sendPasswordResetEmail({
@@ -166,12 +199,18 @@ test("Password reset email delivery rejects missing configuration and uses Resen
     /not configured/,
   );
 
-  process.env.RESEND_API_KEY = "test-resend-key";
+  process.env.BREVO_API_KEY = "test-brevo-key";
   process.env.EMAIL_FROM = "CaterPro <noreply@example.com>";
   let request;
   globalThis.fetch = async (url, options) => {
     request = { url, options };
-    return new Response(JSON.stringify({ id: "email-test" }), {
+    return new Response(JSON.stringify({
+      id: "email-test",
+      sender: { name: "CaterPro", email: "CaterPro <noreply@example.com>" },
+      to: [{ email: "member@caterpro.com" }],
+      subject: "Reset your CaterPro password",
+      htmlContent: "<p>Hello</p>",
+    }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -183,14 +222,14 @@ test("Password reset email delivery rejects missing configuration and uses Resen
     token: "hidden",
   });
 
-  assert.equal(request.url, "https://api.resend.com/emails");
+  assert.equal(request.url, "https://api.brevo.com/v3/smtp/emails");
   const body = JSON.parse(request.options.body);
-  assert.equal(body.to[0], "member@caterpro.com");
-  assert.match(body.html, /Reset your password/);
+  assert.equal(body.to[0].email, "member@caterpro.com");
+  assert.match(body.htmlContent, /Reset your password/);
 
   globalThis.fetch = previousFetch;
-  if (previousKey === undefined) delete process.env.RESEND_API_KEY;
-  else process.env.RESEND_API_KEY = previousKey;
+  if (previousKey === undefined) delete process.env.BREVO_API_KEY;
+  else process.env.BREVO_API_KEY = previousKey;
   if (previousFrom === undefined) delete process.env.EMAIL_FROM;
   else process.env.EMAIL_FROM = previousFrom;
 });
@@ -202,7 +241,8 @@ test("Email login has a timeout and refreshes the session role", async () => {
   );
   assert.match(source, /Sign-in timed out/);
   assert.match(source, /authClient\.getSession/);
-  assert.match(source, /resolveDashboardPath\(role\)/);
+  assert.match(source, /account role could not be verified/);
+  assert.doesNotMatch(source, /sessionRole \?\? "customer"/);
 });
 
 test("Social login uses the deployed app callback and a timeout", async () => {
