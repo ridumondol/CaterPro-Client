@@ -21,7 +21,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
 
 const currency = new Intl.NumberFormat("en-BD", {
   style: "currency",
@@ -594,7 +593,7 @@ function AdminTransactionsSection() {
     caterproApi
       .getTransactions()
       .then((data) => {
-        if (active) setTransactions(Array.isArray(data) ? data : []);
+        if (active) setTransactions(data.items);
       })
       .catch((err) => {
         if (active) toast.error(err instanceof ApiError ? err.message : "Could not load transactions.");
@@ -620,7 +619,7 @@ function AdminTransactionsSection() {
             <Card key={tx.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <div>
                 <p className="font-semibold text-ink-950">{tx.transactionId}</p>
-                <p className="text-xs text-ink-500">{tx.customerName} · {new Date(tx.createdAt).toLocaleString()}</p>
+                <p className="text-xs text-ink-500">{tx.bookingCode} · {new Date(tx.createdAt).toLocaleString()}</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="font-semibold">{currency.format(tx.amount)}</span>

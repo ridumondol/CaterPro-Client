@@ -237,10 +237,15 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     try {
       const [bData, tData] = await Promise.all([
         caterproApi.getBookings(),
-        caterproApi.getTransactions().catch(() => []),
+        caterproApi.getTransactions().catch(() => ({
+          items: [],
+          total: 0,
+          page: 1,
+          limit: 20,
+        })),
       ]);
       setBookings(Array.isArray(bData) ? bData : []);
-      setTransactions(Array.isArray(tData) ? tData : []);
+      setTransactions(tData.items);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not load bookings.");
     } finally {
@@ -291,13 +296,14 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     if (paymentVerificationStarted.current) return;
     const payment = searchParams.get("payment");
     const transactionId = searchParams.get("tran_id");
+    const valId = searchParams.get("val_id") ?? undefined;
     if (payment !== "success" || !transactionId) return;
 
     paymentVerificationStarted.current = true;
     void (async () => {
       const loadingToast = toast.loading("Verifying your payment...");
       try {
-        await caterproApi.verifyPayment(transactionId);
+        await caterproApi.verifyPayment(transactionId, valId);
         toast.success("Payment verified successfully.", { id: loadingToast });
         await loadData();
       } catch (err) {
@@ -328,16 +334,14 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     }
   }
 
-  const [paymentGateway, setPaymentGateway] = useState<"stripe" | "sslcommerz">("sslcommerz");
-
   async function handlePay(id: string) {
     setBusyId(id);
     try {
-      const res = await caterproApi.initiatePayment(id, paymentGateway);
+      const res = await caterproApi.initiatePayment(id);
       if (res.gatewayUrl) {
         window.location.href = res.gatewayUrl;
       } else {
-        toast.success(`Payment initiated (${res.transactionId}).`);
+        toast.success(`Payment initiated (${res.transaction.transactionId}).`);
         await loadData();
       }
     } catch (err) {
@@ -345,10 +349,6 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     } finally {
       setBusyId(null);
     }
-  }
-
-  function paymentGatewayToggle(gateway: "stripe" | "sslcommerz") {
-    setPaymentGateway(gateway);
   }
 
   async function handleReviewSubmit(e: React.FormEvent) {
@@ -437,31 +437,14 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
               <Button size="sm" variant="ghost" disabled={busyId === bookingDetail.id} onClick={() => handleCancel(bookingDetail.id)}>Cancel booking</Button>
             ) : null}
             {canPay ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busyId === bookingDetail.id}
-                >
-                  {paymentGateway === "sslcommerz" ? "SSLCommerz" : "Stripe"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === bookingDetail.id}
-                  onClick={() => paymentGatewayToggle("sslcommerz")}
-                >
-                  SSL
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === bookingDetail.id}
-                  onClick={() => paymentGatewayToggle("stripe")}
-                >
-                  Stripe
-                </Button>
-              </>
+              <Button
+                size="sm"
+                disabled={busyId === bookingDetail.id}
+                onClick={() => handlePay(bookingDetail.id)}
+              >
+                <CreditCard className="mr-1 h-4 w-4" aria-hidden="true" />
+                Pay with SSLCommerz
+              </Button>
             ) : null}
           </div>
         </Card>
@@ -600,7 +583,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
               <div key={tx.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 p-3 text-xs">
                 <div>
                   <p className="font-semibold text-ink-950">{tx.transactionId}</p>
-                  <p className="text-ink-500">{new Date(tx.createdAt).toLocaleString()} · {tx.method}</p>
+                  <p className="text-ink-500">{new Date(tx.createdAt).toLocaleString()} · {tx.paymentMethod}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-ink-900">{currency.format(tx.amount)}</span>

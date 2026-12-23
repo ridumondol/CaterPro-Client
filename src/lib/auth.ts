@@ -1,15 +1,17 @@
+import "server-only";
+
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { nextCookies } from "better-auth/next-js";
 import { jwt } from "better-auth/plugins";
 import { MongoClient } from "mongodb";
-import { validateMongoDestination } from "./mongo-host.ts";
+import { isLoopbackHost, validateMongoDestination } from "./mongo-host.ts";
 
-function isLocalBuildEnvironment(): boolean {
+function isLocalBuildEnvironment(env: NodeJS.ProcessEnv = process.env): boolean {
   return (
-    process.env.NODE_ENV === "production" &&
-    process.env.NEXT_PHASE === "phase-production-build" &&
-    process.env.VERCEL !== "1"
+    env.NODE_ENV === "production" &&
+    env.NEXT_PHASE === "phase-production-build" &&
+    env.VERCEL !== "1"
   );
 }
 
@@ -19,6 +21,63 @@ function requireEnv(name: string): string {
     throw new Error(`Missing required environment variable: ${name}`);
   }
   return value;
+}
+
+export function resolveAuthBaseURL(env: NodeJS.ProcessEnv = process.env): string {
+  const configuredURL = env.BETTER_AUTH_URL?.trim();
+  if (!configuredURL) {
+    throw new Error("Missing required environment variable: BETTER_AUTH_URL");
+  }
+
+  let parsedURL: URL;
+  try {
+    parsedURL = new URL(configuredURL);
+  } catch {
+    throw new Error("Invalid BETTER_AUTH_URL configuration");
+  }
+
+  if (
+    (parsedURL.protocol !== "http:" && parsedURL.protocol !== "https:") ||
+    parsedURL.username ||
+    parsedURL.password ||
+    parsedURL.pathname !== "/" ||
+    parsedURL.search ||
+    parsedURL.hash
+  ) {
+    throw new Error("BETTER_AUTH_URL must be an origin without credentials or a path");
+  }
+
+  const authOrigin = parsedURL.origin;
+  const publicAppURL = env.NEXT_PUBLIC_APP_URL?.trim();
+  if (publicAppURL) {
+    let parsedPublicAppURL: URL;
+    try {
+      parsedPublicAppURL = new URL(publicAppURL);
+    } catch {
+      throw new Error("Invalid NEXT_PUBLIC_APP_URL configuration");
+    }
+    if (
+      parsedPublicAppURL.username ||
+      parsedPublicAppURL.password ||
+      parsedPublicAppURL.pathname !== "/" ||
+      parsedPublicAppURL.search ||
+      parsedPublicAppURL.hash ||
+      parsedPublicAppURL.origin !== authOrigin
+    ) {
+      throw new Error("NEXT_PUBLIC_APP_URL must match BETTER_AUTH_URL");
+    }
+  }
+
+  if (env.NODE_ENV === "production" && !isLocalBuildEnvironment(env)) {
+    if (
+      parsedURL.protocol !== "https:" ||
+      isLoopbackHost(parsedURL.hostname)
+    ) {
+      throw new Error("Production BETTER_AUTH_URL must be a public HTTPS origin");
+    }
+  }
+
+  return authOrigin;
 }
 
 function requireMongoDatabase(): { uri: string; dbName: string } {
@@ -103,43 +162,22 @@ export async function sendPasswordResetEmail(
     htmlContent,
   };
 
-  const response = await fetch("https://api.brevo.com/v3/smtp/emails", {
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      "api-key": apiKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => "Unknown error");
     throw new Error(`Password reset email could not be delivered: ${response.status}`);
   }
 }
 
 function createAuth() {
-  const configuredBaseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || configuredBaseURL).replace(/\/$/, "");
-  const baseURL = appUrl;
-  if (process.env.NODE_ENV === "production" && !isLocalBuildEnvironment()) {
-    let parsedBase: URL;
-    try {
-      parsedBase = new URL(baseURL);
-    } catch {
-      throw new Error("Invalid production environment variable (must be an absolute URL): BETTER_AUTH_URL");
-    }
-    const host = parsedBase.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (
-      (parsedBase.protocol !== "http:" && parsedBase.protocol !== "https:") ||
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "0.0.0.0" ||
-      host === "::1"
-    ) {
-      throw new Error("Production environment variable BETTER_AUTH_URL must be a non-localhost http/https URL");
-    }
-  }
+  const baseURL = resolveAuthBaseURL();
   const issuer = baseURL;
   const audience = baseURL;
 
@@ -153,12 +191,13 @@ function createAuth() {
     retryReads: true,
     retryWrites: true,
   });
+  authMongoClient = mongoClient;
   const dbName = mongo.dbName;
 
   return betterAuth({
     baseURL,
     secret: requireEnv("BETTER_AUTH_SECRET"),
-    trustedOrigins: [baseURL, appUrl],
+    trustedOrigins: [baseURL],
     database: mongodbAdapter(mongoClient.db(dbName)),
     advanced: {
       useSecureCookies: process.env.NODE_ENV === "production",
@@ -222,8 +261,8 @@ function createAuth() {
       },
     },
     // New accounts (email/password or Google) can never self-assign a
-    // privileged role. Managers/admins are promoted by the admin seed script
-    // or a future admin-only API.
+    // privileged role. Managers/admins are promoted only by seed scripts or
+    // an admin-only API.
     databaseHooks: {
       user: {
         create: {
@@ -259,6 +298,7 @@ function createAuth() {
 export type CaterProAuth = ReturnType<typeof createAuth>;
 
 let cachedAuth: CaterProAuth | null = null;
+let authMongoClient: MongoClient | null = null;
 
 /** Lazily creates the BetterAuth instance so builds do not require secrets. */
 export function getAuth(): CaterProAuth {
@@ -266,4 +306,13 @@ export function getAuth(): CaterProAuth {
     cachedAuth = createAuth();
   }
   return cachedAuth;
+}
+
+/** Closes the MongoDB client when a one-shot auth script finishes. */
+export async function closeAuthDatabase(): Promise<void> {
+  if (authMongoClient) {
+    await authMongoClient.close();
+    authMongoClient = null;
+    cachedAuth = null;
+  }
 }

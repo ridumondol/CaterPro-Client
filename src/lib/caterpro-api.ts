@@ -70,15 +70,26 @@ export interface TransactionRecord {
   id: string;
   transactionId: string;
   bookingId: string;
+  bookingCode: string;
   customerId: string;
-  customerName: string;
   managerId: string;
   amount: number;
   currency: string;
-  method: string;
+  paymentMethod: "Stripe" | "SSLCommerz";
   status: "Pending" | "Paid" | "Failed" | "Refunded";
-  gatewayResponse: Record<string, unknown> | null;
+  gatewaySessionKey: string | null;
+  gatewayUrl: string | null;
+  failureReason: string | null;
   createdAt: string;
+  updatedAt: string;
+  paidAt: string | null;
+}
+
+export interface TransactionPage {
+  items: TransactionRecord[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 export interface ReviewRecord {
@@ -244,22 +255,24 @@ export const caterproApi = {
   },
 
   // Payments
-  async initiatePayment(bookingId: string, gateway?: "stripe" | "sslcommerz"): Promise<{
-    gatewayUrl?: string;
-    transactionId: string;
-    amount: number;
-    status: string;
+  async initiatePayment(bookingId: string): Promise<{
+    gatewayUrl: string;
+    transaction: TransactionRecord;
+    booking: BookingRecord;
   }> {
     return parseJson(
       await apiFetch("/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId, gateway }),
+        body: JSON.stringify({ bookingId }),
       }),
     );
   },
 
-  async verifyPayment(transactionId: string, valId?: string): Promise<TransactionRecord> {
+  async verifyPayment(transactionId: string, valId?: string): Promise<{
+    transaction: TransactionRecord;
+    booking: BookingRecord;
+  }> {
     return parseJson(
       await apiFetch("/payments/verify", {
         method: "POST",
@@ -269,7 +282,7 @@ export const caterproApi = {
     );
   },
 
-  async getTransactions(status?: string): Promise<TransactionRecord[]> {
+  async getTransactions(status?: string): Promise<TransactionPage> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
     return parseJson(await apiFetch(`/payments/transactions${qs}`));
   },
