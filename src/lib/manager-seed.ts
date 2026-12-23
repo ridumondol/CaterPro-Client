@@ -1,3 +1,5 @@
+import "server-only";
+
 export const MANAGER_SEED_EMAIL = "riduenglishacademy@gmail.com";
 
 interface SeedUser {
