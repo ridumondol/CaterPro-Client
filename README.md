@@ -4,7 +4,7 @@
 CaterPro is a catering service management platform that connects customers with catering teams. This repository is the Next.js App Router + TypeScript + Tailwind CSS frontend: public catalogue, role-based dashboards, BetterAuth authentication, JWT-backed calls to the Express API, SSLCommerz checkout redirect, and the database-grounded CaterPro Assistant.
 
 ## Live URL
-TBD after deployment
+https://caterpro-client-amber.vercel.app/
 
 ## Key Features
 - Email/password sign-in and optional Google and GitHub OAuth through BetterAuth with the MongoDB adapter. Configure each OAuth provider's client ID and secret to enable it; leave its credentials unset to disable that provider.
