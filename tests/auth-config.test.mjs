@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   getSocialProviders,
   resolveAuthBaseURL,
+  resolveMongoDatabase,
   sendPasswordResetEmail,
 } from "../src/lib/auth.ts";
 import { forgotPasswordSchema, resetPasswordSchema } from "../src/lib/validation.ts";
@@ -421,4 +422,58 @@ test("Session hydration and cookie persistence do not depend on JWT synchronizat
   assert.doesNotMatch(loginSource, /sessionWaitTimedOut/);
   assert.doesNotMatch(guardSource, /setTimeout\(async \(\) => \{/);
   assert.match(guardSource, /genuineSessionError/);
+});
+
+test("MongoDB database selection isolates Production, Vercel Preview, and Local", () => {
+  const uri = "mongodb+srv://test-user:test-password@cluster.example.invalid/caterpro";
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "caterpro",
+    }).dbName,
+    "caterpro",
+  );
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "caterpro_preview",
+    }).dbName,
+    "caterpro_preview",
+  );
+
+  assert.throws(
+    () => resolveMongoDatabase({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "caterpro",
+    }),
+    /Preview MONGODB_DB_NAME must be caterpro_preview/,
+  );
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "development",
+      MONGODB_URI: uri,
+    }).dbName,
+    "caterpro_local",
+  );
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "development",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "my_local_db",
+    }).dbName,
+    "my_local_db",
+  );
 });

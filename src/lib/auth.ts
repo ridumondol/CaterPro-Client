@@ -15,8 +15,8 @@ function isLocalBuildEnvironment(env: NodeJS.ProcessEnv = process.env): boolean 
   );
 }
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
+function requireEnv(name: string, env: NodeJS.ProcessEnv = process.env): string {
+  const value = env[name];
   if (!value || value.trim().length === 0) {
     throw new Error(`Missing required environment variable: ${name}`);
   }
@@ -80,28 +80,40 @@ export function resolveAuthBaseURL(env: NodeJS.ProcessEnv = process.env): string
   return authOrigin;
 }
 
-function requireMongoDatabase(): { uri: string; dbName: string } {
-  const uri = requireEnv("MONGODB_URI").trim();
+export function resolveMongoDatabase(env: NodeJS.ProcessEnv = process.env): { uri: string; dbName: string } {
+  const uri = requireEnv("MONGODB_URI", env).trim();
   if (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://")) {
     throw new Error("Invalid MONGODB_URI configuration");
   }
-  validateMongoDestination(uri, process.env.NODE_ENV === "production" && !isLocalBuildEnvironment());
 
-  const dbName =
-    process.env.NODE_ENV === "production" && !isLocalBuildEnvironment()
-      ? requireEnv("MONGODB_DB_NAME").trim()
-      : (process.env.MONGODB_DB_NAME || "caterpro_local").trim();
+  const isProductionRuntime =
+    env.NODE_ENV === "production" && !isLocalBuildEnvironment(env);
 
-  if (
-    process.env.NODE_ENV === "production" &&
-    !isLocalBuildEnvironment() &&
-    dbName !== "caterpro"
-  ) {
-    throw new Error("Production MONGODB_DB_NAME must be caterpro");
+  validateMongoDestination(uri, isProductionRuntime);
+
+  if (!isProductionRuntime) {
+    return {
+      uri,
+      dbName: (env.MONGODB_DB_NAME || "caterpro_local").trim(),
+    };
   }
+
+  const dbName = requireEnv("MONGODB_DB_NAME", env).trim();
+  const isVercelPreview = env.VERCEL === "1" && env.VERCEL_ENV === "preview";
+  const expectedDatabase = isVercelPreview ? "caterpro_preview" : "caterpro";
+
+  if (dbName !== expectedDatabase) {
+    throw new Error(
+      `${isVercelPreview ? "Preview" : "Production"} MONGODB_DB_NAME must be ${expectedDatabase}`,
+    );
+  }
+
   return { uri, dbName };
 }
 
+function requireMongoDatabase(): { uri: string; dbName: string } {
+  return resolveMongoDatabase();
+}
 type SocialProviderEnv = Record<string, string | undefined>;
 
 /** Social OAuth providers are optional; skip any that are not configured. */
