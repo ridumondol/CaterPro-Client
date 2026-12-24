@@ -10,6 +10,7 @@ import {
   CreditCard,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Package,
   Settings,
@@ -49,6 +50,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { href: "/dashboard/admin/categories", label: "Categories", icon: Settings },
     { href: "/dashboard/admin/bookings", label: "Bookings", icon: CalendarDays },
     { href: "/dashboard/admin/transactions", label: "Transactions", icon: CreditCard },
+    { href: "/dashboard/admin/messages", label: "Messages", icon: Mail },
     { href: "/dashboard/admin/profile", label: "Profile", icon: Settings },
   ],
 };

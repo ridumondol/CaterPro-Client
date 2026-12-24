@@ -7,7 +7,7 @@ import { AdminDashboardView } from "./admin-dashboard";
 const allowedSections: Record<UserRole, string[]> = {
   customer: ["packages", "bookings", "profile"],
   manager: ["packages", "bookings", "events", "payments", "profile"],
-  admin: ["managers", "customers", "packages", "categories", "bookings", "transactions", "messages", "profile"],
+  admin: ["managers", "customers", "packages", "categories", "bookings", "transactions", "messages", "profile", "change-password"],
 };
 
 export function DashboardSection({ role, section }: { role: UserRole; section: string | string[] }) {

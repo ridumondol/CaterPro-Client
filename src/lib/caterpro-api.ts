@@ -2,6 +2,7 @@
 
 import { apiFetch } from "./api";
 import { buildAdminUsersQuery, parseAdminUsersPayload, type AdminUsersPage, type AdminUsersQueryParams } from "./admin-users";
+import { unwrapPaginatedItems, unwrapPaginatedPage } from "./api-pagination";
 import { clientEnv } from "./env";
 import type { CateringPackage, MenuItem } from "./packages";
 import type { UserRole } from "./roles";
@@ -40,6 +41,7 @@ export interface CategoryRecord {
 
 export interface BookingRecord {
   id: string;
+  bookingCode?: string;
   customerId: string;
   customerName: string;
   customerEmail: string;
@@ -47,8 +49,16 @@ export interface BookingRecord {
   packageId: string;
   packageName: string;
   packagePricePerPerson: number;
+  pricePerPerson?: number;
   menuSnapshot: MenuItem[];
+  menuItems?: MenuItem[];
   managerSnapshot: {
+    name: string;
+    businessName: string;
+    businessPhone: string | null;
+    businessAddress: string | null;
+  } | null;
+  manager?: {
     name: string;
     businessName: string;
     businessPhone: string | null;
@@ -62,9 +72,33 @@ export interface BookingRecord {
   totalAmount: number;
   status: "Pending" | "Confirmed" | "Preparation" | "In Progress" | "Completed" | "Rejected" | "Cancelled";
   paymentStatus: "Unpaid" | "Awaiting Payment" | "Pending" | "Paid" | "Failed" | "Refunded";
+  awaitingPayment?: boolean;
   rejectionReason: string | null;
+  cancellationReason?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+function normalizeBookingRecord(raw: BookingRecord): BookingRecord {
+  const pricePerPerson =
+    typeof raw.packagePricePerPerson === "number"
+      ? raw.packagePricePerPerson
+      : typeof raw.pricePerPerson === "number"
+        ? raw.pricePerPerson
+        : 0;
+  const menuSnapshot = Array.isArray(raw.menuSnapshot)
+    ? raw.menuSnapshot
+    : Array.isArray(raw.menuItems)
+      ? raw.menuItems
+      : [];
+  const managerSnapshot = raw.managerSnapshot ?? raw.manager ?? null;
+
+  return {
+    ...raw,
+    packagePricePerPerson: pricePerPerson,
+    menuSnapshot,
+    managerSnapshot,
+  };
 }
 
 export interface TransactionRecord {
@@ -146,7 +180,7 @@ export const caterproApi = {
   async getPublicReviews(packageId?: string): Promise<ReviewRecord[]> {
     const qs = packageId ? `?packageId=${encodeURIComponent(packageId)}` : "";
     const res = await fetch(`${clientEnv.apiUrl}/reviews${qs}`, { cache: "no-store" });
-    return parseJson<ReviewRecord[]>(res);
+    return unwrapPaginatedItems<ReviewRecord>(await parseJson<unknown>(res));
   },
 
   // Profile
@@ -176,11 +210,20 @@ export const caterproApi = {
 
   // Packages
   async getMyPackages(): Promise<CateringPackage[]> {
-    return parseJson(await apiFetch("/packages/mine"));
+    return unwrapPaginatedItems<CateringPackage>(
+      await parseJson<unknown>(await apiFetch("/packages/mine?limit=100")),
+    );
   },
 
-  async getAllPackagesAdmin(): Promise<{ items: CateringPackage[]; total: number }> {
-    return parseJson(await apiFetch("/packages?limit=100"));
+  async getAllPackagesAdmin(params?: { search?: string; category?: string; page?: number; limit?: number }): Promise<{ items: CateringPackage[]; total: number; page: number; limit: number }> {
+    const sp = new URLSearchParams();
+    if (params?.search?.trim()) sp.set("search", params.search.trim());
+    if (params?.category) sp.set("category", params.category);
+    sp.set("page", String(params?.page ?? 1));
+    sp.set("limit", String(params?.limit ?? 100));
+    return unwrapPaginatedPage<CateringPackage>(
+      await parseJson<unknown>(await apiFetch(`/admin/packages?${sp.toString()}`)),
+    );
   },
 
   async createPackage(body: Record<string, unknown>): Promise<CateringPackage> {
@@ -208,13 +251,23 @@ export const caterproApi = {
   },
 
   // Bookings
-  async getBookings(query = ""): Promise<BookingRecord[]> {
+  async getBookingsPage(query = ""): Promise<{ items: BookingRecord[]; total: number; page: number; limit: number }> {
     const suffix = query ? `?${query}` : "";
-    return parseJson(await apiFetch(`/bookings${suffix}`));
+    const page = unwrapPaginatedPage<BookingRecord>(await parseJson<unknown>(await apiFetch(`/bookings${suffix}`)));
+    return {
+      ...page,
+      items: page.items.map(normalizeBookingRecord),
+    };
+  },
+
+  async getBookings(query = ""): Promise<BookingRecord[]> {
+    const page = await this.getBookingsPage(query);
+    return page.items;
   },
 
   async getBookingById(id: string): Promise<BookingRecord> {
-    return parseJson(await apiFetch(`/bookings/${id}`));
+    const booking = await parseJson<BookingRecord>(await apiFetch(`/bookings/${id}`));
+    return normalizeBookingRecord(booking);
   },
 
   async createBooking(body: {
@@ -225,44 +278,49 @@ export const caterproApi = {
     guestCount: number;
     specialRequirements?: string;
   }): Promise<BookingRecord> {
-    return parseJson(
+    const booking = await parseJson<BookingRecord>(
       await apiFetch("/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       }),
     );
+    return normalizeBookingRecord(booking);
   },
 
   async cancelBooking(id: string): Promise<BookingRecord> {
-    return parseJson(await apiFetch(`/bookings/${id}/cancel`, { method: "POST" }));
+    const booking = await parseJson<BookingRecord>(await apiFetch(`/bookings/${id}/cancel`, { method: "POST" }));
+    return normalizeBookingRecord(booking);
   },
 
   async acceptBooking(id: string): Promise<BookingRecord> {
-    return parseJson(await apiFetch(`/bookings/${id}/accept`, { method: "POST" }));
+    const booking = await parseJson<BookingRecord>(await apiFetch(`/bookings/${id}/accept`, { method: "POST" }));
+    return normalizeBookingRecord(booking);
   },
 
   async rejectBooking(id: string, reason: string): Promise<BookingRecord> {
-    return parseJson(
+    const booking = await parseJson<BookingRecord>(
       await apiFetch(`/bookings/${id}/reject`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason }),
       }),
     );
+    return normalizeBookingRecord(booking);
   },
 
   async updateBookingStatus(
     id: string,
     status: "Confirmed" | "Preparation" | "In Progress" | "Completed",
   ): Promise<BookingRecord> {
-    return parseJson(
+    const booking = await parseJson<BookingRecord>(
       await apiFetch(`/bookings/${id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       }),
     );
+    return normalizeBookingRecord(booking);
   },
 
   // Payments
@@ -271,26 +329,41 @@ export const caterproApi = {
     transaction: TransactionRecord;
     booking: BookingRecord;
   }> {
-    return parseJson(
+    const res = await parseJson<{
+      gatewayUrl: string;
+      transaction: TransactionRecord;
+      booking: BookingRecord;
+    }>(
       await apiFetch("/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bookingId }),
       }),
     );
+    return {
+      ...res,
+      booking: normalizeBookingRecord(res.booking),
+    };
   },
 
   async verifyPayment(transactionId: string, valId?: string): Promise<{
     transaction: TransactionRecord;
     booking: BookingRecord;
   }> {
-    return parseJson(
+    const res = await parseJson<{
+      transaction: TransactionRecord;
+      booking: BookingRecord;
+    }>(
       await apiFetch("/payments/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ transactionId, valId }),
       }),
     );
+    return {
+      ...res,
+      booking: normalizeBookingRecord(res.booking),
+    };
   },
 
   async getTransactions(status?: string): Promise<TransactionPage> {
@@ -386,7 +459,9 @@ export const caterproApi = {
   },
 
   async getAllCategoriesAdmin(): Promise<CategoryRecord[]> {
-    return parseJson(await apiFetch("/categories"));
+    return unwrapPaginatedItems<CategoryRecord>(
+      await parseJson<unknown>(await apiFetch("/categories?limit=100")),
+    );
   },
 
   async createCategory(body: {
@@ -419,6 +494,8 @@ export const caterproApi = {
   },
 
   async getContactMessages(): Promise<ContactMessageRecord[]> {
-    return parseJson(await apiFetch("/contact"));
+    return unwrapPaginatedItems<ContactMessageRecord>(
+      await parseJson<unknown>(await apiFetch("/contact?limit=100")),
+    );
   },
 };

@@ -1,3 +1,5 @@
+import { unwrapPaginatedPage, type PaginatedPayload } from "./api-pagination.ts";
+
 export interface AdminUsersQueryParams {
   role?: string;
   search?: string;
@@ -5,12 +7,7 @@ export interface AdminUsersQueryParams {
   limit?: number;
 }
 
-export interface AdminUsersPage<T> {
-  items: T[];
-  total: number;
-  page: number;
-  limit: number;
-}
+export type AdminUsersPage<T> = PaginatedPayload<T>;
 
 export type AdminCustomersViewState = "loading" | "error" | "empty" | "populated";
 
@@ -25,38 +22,7 @@ export function buildAdminUsersQuery(params: AdminUsersQueryParams = {}): string
 }
 
 export function parseAdminUsersPayload<T>(payload: unknown): AdminUsersPage<T> {
-  const unwrapped =
-    payload &&
-    typeof payload === "object" &&
-    "data" in payload &&
-    (payload as { data?: unknown }).data !== undefined
-      ? (payload as { data: unknown }).data
-      : payload;
-
-  if (Array.isArray(unwrapped)) {
-    return {
-      items: unwrapped as T[],
-      total: unwrapped.length,
-      page: 1,
-      limit: unwrapped.length || 20,
-    };
-  }
-
-  if (unwrapped && typeof unwrapped === "object") {
-    const obj = unwrapped as {
-      items?: unknown;
-      total?: unknown;
-      page?: unknown;
-      limit?: unknown;
-    };
-    const items = Array.isArray(obj.items) ? (obj.items as T[]) : [];
-    const total = typeof obj.total === "number" ? obj.total : items.length;
-    const page = typeof obj.page === "number" && obj.page >= 1 ? obj.page : 1;
-    const limit = typeof obj.limit === "number" && obj.limit >= 1 ? obj.limit : 20;
-    return { items, total, page, limit };
-  }
-
-  return { items: [], total: 0, page: 1, limit: 20 };
+  return unwrapPaginatedPage<T>(payload);
 }
 
 export function deriveAdminCustomersViewState(state: {

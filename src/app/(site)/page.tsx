@@ -93,7 +93,7 @@ export default function HomePage() {
           </Reveal>
           <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             {steps.map((step, index) => (
-              <Reveal key={step.title} delay={index * 0.07}>
+              <Reveal key={step.title} delay={index * 0.07} className="h-full">
                 <Card className="h-full p-6">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-sm font-bold text-brand-700">{index + 1}</span>
                   <h3 className="mt-5 text-base font-semibold text-ink-950">{step.title}</h3>
@@ -112,15 +112,17 @@ export default function HomePage() {
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((category, index) => (
             <Reveal key={category.name} delay={index * 0.05} className="h-full">
-              <Card className="group h-full overflow-hidden">
-                <div className="relative aspect-[16/10] overflow-hidden">
-                  <Image src={category.image} alt={category.name} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover transition duration-500 group-hover:scale-105" />
-                </div>
-                <div className="p-5">
-                  <h3 className="text-lg font-semibold text-ink-950">{category.name}</h3>
-                  <p className="mt-1.5 text-sm text-ink-600">{category.description}</p>
-                </div>
-              </Card>
+              <Link href={`/packages?category=${encodeURIComponent(category.name)}`} className="block h-full">
+                <Card className="group h-full overflow-hidden transition hover:-translate-y-1 hover:border-brand-200">
+                  <div className="relative aspect-[16/10] overflow-hidden">
+                    <Image src={category.image} alt={category.name} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover transition duration-500 group-hover:scale-105" />
+                  </div>
+                  <div className="p-5">
+                    <h3 className="text-lg font-semibold text-ink-950">{category.name}</h3>
+                    <p className="mt-1.5 text-sm text-ink-600">{category.description}</p>
+                  </div>
+                </Card>
+              </Link>
             </Reveal>
           ))}
         </div>
@@ -135,7 +137,7 @@ export default function HomePage() {
             {benefits.map((benefit, index) => {
               const Icon = benefit.icon;
               return (
-                <Reveal key={benefit.title} delay={index * 0.05}>
+                <Reveal key={benefit.title} delay={index * 0.05} className="h-full">
                   <div className="flex h-full gap-4 rounded-2xl bg-white p-5 shadow-sm">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-100 text-sage-700">
                       <Icon className="h-5 w-5" aria-hidden="true" />

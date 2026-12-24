@@ -89,7 +89,7 @@ export function PackageDetail({ id }: { id: string }) {
             ) : (
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 {item.menuItems.map((menu) => (
-                  <Card key={menu.id} className="flex gap-4 overflow-hidden p-4">
+                  <Card key={menu.id} className="flex h-full gap-4 overflow-hidden p-4">
                     <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-ink-100">
                       <Image
                         src={menu.image || "/images/buffet-food.jpg"}

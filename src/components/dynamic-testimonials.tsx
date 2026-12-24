@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
+import { unwrapPaginatedItems } from "@/lib/api-pagination";
 import { Card } from "@/components/ui/card";
 import { Reveal } from "@/components/ui/reveal";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -37,8 +38,7 @@ export function DynamicTestimonials() {
       .then((response) => (response.ok ? response.json() : null))
       .then((payload) => {
         if (!active || !payload) return;
-        const root = payload as Record<string, unknown>;
-        const raw = Array.isArray(root) ? root : Array.isArray(root.data) ? root.data : Array.isArray(root.items) ? root.items : [];
+        const raw = unwrapPaginatedItems<unknown>(payload);
         setItems(raw.flatMap((entry) => {
           const item = asTestimonial(entry);
           return item ? [item] : [];

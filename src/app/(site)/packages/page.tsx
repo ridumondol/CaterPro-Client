@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { PackagesBrowser } from "@/components/packages-browser";
+import { Spinner } from "@/components/ui/spinner";
 
 export const metadata: Metadata = {
   title: "Catering Packages",
@@ -18,7 +20,9 @@ export default function PackagesPage() {
           </p>
         </div>
         <div className="mt-12">
-          <PackagesBrowser />
+          <Suspense fallback={<div className="flex min-h-72 items-center justify-center"><Spinner /></div>}>
+            <PackagesBrowser />
+          </Suspense>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { PackageCard } from "@/components/package-card";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -44,7 +45,12 @@ function keyForFilters(filters: Filters): string {
 }
 
 export function PackagesBrowser() {
-  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const searchParams = useSearchParams();
+  const initialCategory = searchParams.get("category") ?? "";
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...initialFilters,
+    category: initialCategory,
+  }));
   const [results, setResults] = useState<Record<string, PackageListResult>>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [categoryOptions, setCategoryOptions] = useState<CategoryRecord[]>([]);

@@ -27,13 +27,13 @@ export function SiteFooter() {
 
   const socialItems = [
     siteConfig.socialLinks.facebook
-      ? { href: siteConfig.socialLinks.facebook, label: "CaterPro on Facebook", text: "f", className: "text-sm" }
+      ? { href: siteConfig.socialLinks.facebook, label: "CaterPro on Facebook", icon: "f" as const, className: "text-sm" }
       : null,
     siteConfig.socialLinks.instagram
-      ? { href: siteConfig.socialLinks.instagram, label: "CaterPro on Instagram", text: "IG", className: "text-xs" }
+      ? { href: siteConfig.socialLinks.instagram, label: "CaterPro on Instagram", icon: "IG" as const, className: "text-xs" }
       : null,
     siteConfig.socialLinks.x
-      ? { href: siteConfig.socialLinks.x, label: "CaterPro on X", text: "X", className: "text-sm" }
+      ? { href: siteConfig.socialLinks.x, label: "CaterPro on X", icon: "x" as const, className: "text-sm" }
       : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
 
@@ -70,7 +70,13 @@ export function SiteFooter() {
                   aria-label={item.label}
                   className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/10 font-bold text-white hover:bg-brand-600 ${item.className}`}
                 >
-                  {item.text}
+                  {item.icon === "x" ? (
+                    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">
+                      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                    </svg>
+                  ) : (
+                    item.icon
+                  )}
                 </a>
               ))}
             </div>

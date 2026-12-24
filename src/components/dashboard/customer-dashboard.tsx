@@ -31,7 +31,11 @@ const currency = new Intl.NumberFormat("en-BD", {
 
 export function CustomerDashboardView({ section, detailId }: { section: string; detailId?: string }) {
   if (section === "packages") {
-    return <PackagesBrowser />;
+    return (
+      <Suspense fallback={<div className="flex items-center justify-center py-16"><Spinner /></div>}>
+        <PackagesBrowser />
+      </Suspense>
+    );
   }
   if (section === "bookings") {
     return (
@@ -50,31 +54,53 @@ function CustomerOverviewSection() {
   const [stats, setStats] = useState<Record<string, unknown> | null>(null);
   const [recentBookings, setRecentBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [analytics, bookings] = await Promise.all([
+        caterproApi.getCustomerAnalytics(),
+        caterproApi.getBookings(),
+      ]);
+      setStats(analytics);
+      setRecentBookings(Array.isArray(bookings) ? bookings.slice(0, 5) : []);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Could not load overview.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    Promise.all([caterproApi.getCustomerAnalytics(), caterproApi.getBookings()])
-      .then(([analytics, bookings]) => {
-        if (!active) return;
-        setStats(analytics);
-        setRecentBookings(Array.isArray(bookings) ? bookings.slice(0, 5) : []);
-      })
-      .catch((err) => {
-        if (active) toast.error(err instanceof ApiError ? err.message : "Could not load overview.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const timer = setTimeout(() => {
+      void loadOverview();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadOverview]);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16">
         <Spinner />
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+        <div>
+          <p className="font-semibold">Unable to load customer overview</p>
+          <p className="mt-1 text-xs text-red-700">{error}</p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => void loadOverview()}>
+          Retry
+        </Button>
+      </Card>
     );
   }
 
@@ -230,10 +256,12 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
   const [rating, setRating] = useState("5");
   const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bookingDetail, setBookingDetail] = useState<BookingRecord | null>(null);
 
   const loadData = useCallback(async () => {
+    setError(null);
     try {
       const [bData, tData] = await Promise.all([
         caterproApi.getBookings(),
@@ -247,7 +275,9 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
       setBookings(Array.isArray(bData) ? bData : []);
       setTransactions(tData.items);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not load bookings.");
+      const msg = err instanceof ApiError ? err.message : "Could not load bookings.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -297,6 +327,32 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     const payment = searchParams.get("payment");
     const transactionId = searchParams.get("tran_id");
     const valId = searchParams.get("val_id") ?? undefined;
+    if (!payment) return;
+
+    const cleanUrl = () => {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("payment");
+      nextParams.delete("tran_id");
+      nextParams.delete("val_id");
+      nextParams.delete("bookingId");
+      const nextUrl = nextParams.toString() ? `${pathname}?${nextParams.toString()}` : pathname;
+      router.replace(nextUrl);
+    };
+
+    if (payment === "failure") {
+      paymentVerificationStarted.current = true;
+      toast.error("Payment failed or could not be completed. Please try again.");
+      cleanUrl();
+      return;
+    }
+
+    if (payment === "cancel") {
+      paymentVerificationStarted.current = true;
+      toast.message("Payment was cancelled.");
+      cleanUrl();
+      return;
+    }
+
     if (payment !== "success" || !transactionId) return;
 
     paymentVerificationStarted.current = true;
@@ -310,12 +366,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
         const message = err instanceof ApiError ? err.message : "Payment verification failed.";
         toast.error(message, { id: loadingToast });
       } finally {
-        const nextParams = new URLSearchParams(searchParams.toString());
-        nextParams.delete("payment");
-        nextParams.delete("tran_id");
-        nextParams.delete("val_id");
-        const nextUrl = nextParams.toString() ? `${pathname}?${nextParams.toString()}` : pathname;
-        router.replace(nextUrl);
+        cleanUrl();
       }
     })();
   }, [loadData, pathname, router, searchParams]);
@@ -416,6 +467,19 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
             <div><dt className="text-xs text-ink-500">Package price</dt><dd className="mt-1 text-sm font-medium text-ink-900">{currency.format(bookingDetail.packagePricePerPerson)} / person</dd></div>
             <div><dt className="text-xs text-ink-500">Total amount</dt><dd className="mt-1 text-sm font-bold text-brand-700">{currency.format(bookingDetail.totalAmount)}</dd></div>
           </dl>
+          {bookingDetail.managerSnapshot ? (
+            <div className="mt-5 rounded-xl border border-ink-100 p-4 text-sm text-ink-700">
+              <p className="font-semibold text-ink-950">
+                Catering Partner: {bookingDetail.managerSnapshot.businessName || bookingDetail.managerSnapshot.name}
+              </p>
+              {bookingDetail.managerSnapshot.businessPhone ? (
+                <p className="mt-1 text-xs text-ink-500">Phone: {bookingDetail.managerSnapshot.businessPhone}</p>
+              ) : null}
+              {bookingDetail.managerSnapshot.businessAddress ? (
+                <p className="mt-0.5 text-xs text-ink-500">Address: {bookingDetail.managerSnapshot.businessAddress}</p>
+              ) : null}
+            </div>
+          ) : null}
           {bookingDetail.specialRequirements ? (
             <p className="mt-5 rounded-xl bg-ink-50 p-4 text-sm text-ink-700"><strong>Special requirements:</strong> {bookingDetail.specialRequirements}</p>
           ) : null}
@@ -461,7 +525,17 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
         </p>
       </div>
 
-      {bookings.length === 0 ? (
+      {error ? (
+        <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+          <div>
+            <p className="font-semibold">Unable to load bookings</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </Card>
+      ) : bookings.length === 0 ? (
         <EmptyState
           title="No booking records yet"
           description="Explore catering packages to submit your first booking request."
@@ -497,8 +571,11 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => setSelected(selected?.id === b.id ? null : b)}>
-                      {selected?.id === b.id ? "Hide details" : "View details"}
+                    <Link href={`/dashboard/customer/bookings/${b.id}`} className={buttonStyles({ variant: "secondary", size: "sm" })}>
+                      Full details
+                    </Link>
+                    <Button size="sm" variant="ghost" onClick={() => setSelected(selected?.id === b.id ? null : b)}>
+                      {selected?.id === b.id ? "Hide quick view" : "Quick view"}
                     </Button>
                     {canCancel ? (
                       <Button size="sm" variant="ghost" disabled={busyId === b.id} onClick={() => handleCancel(b.id)}>
