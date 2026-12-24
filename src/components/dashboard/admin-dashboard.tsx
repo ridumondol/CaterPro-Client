@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { deriveAdminCustomersViewState } from "@/lib/admin-users";
 import {
   ApiError,
   caterproApi,
@@ -295,7 +296,7 @@ function AdminManagersSection() {
           {managers.map((m) => (
             <Card key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
               <div>
-                <p className="font-semibold text-ink-950">{m.name} ({m.businessName || "No business name"})</p>
+                <p className="font-semibold text-ink-950">{m.name} ({m.businessProfile?.businessName || m.businessName || "No business name"})</p>
                 <p className="text-xs text-ink-500">{m.email}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -314,16 +315,32 @@ function AdminManagersSection() {
 
 function AdminCustomersSection() {
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const limit = 20;
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"" | UserRole>("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadData = useCallback(async (q = "") => {
+  const loadData = useCallback(async (q = "", role: "" | UserRole = "", nextPage = 1) => {
     setLoading(true);
+    setError(null);
     try {
-      const data = await caterproApi.getAdminUsers({ search: q || undefined });
-      setUsers(Array.isArray(data) ? data : []);
+      const result = await caterproApi.getAdminUsersPage({
+        search: q || undefined,
+        role: role || undefined,
+        page: nextPage,
+        limit,
+      });
+      setUsers(result.items);
+      setTotal(result.total);
+      setPage(result.page);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not load users.");
+      const message = err instanceof ApiError ? err.message : "Could not load users.";
+      setError(message);
+      setUsers([]);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -340,54 +357,123 @@ function AdminCustomersSection() {
     try {
       await caterproApi.changeUserRole(id, role);
       toast.success(`Role updated to ${role}.`);
-      await loadData(search);
+      await loadData(search, roleFilter, page);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not change role.");
     }
   }
 
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const viewState = deriveAdminCustomersViewState({
+    loading,
+    error,
+    itemsCount: users.length,
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink-950">Manage users & customers</h1>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink-950">Manage users & customers</h1>
+          {!loading && !error && (
+            <p className="mt-1 text-xs text-ink-500">
+              Showing {users.length} of {total} user{total === 1 ? "" : "s"}
+            </p>
+          )}
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void loadData(search);
+            void loadData(search, roleFilter, 1);
           }}
-          className="flex gap-2"
+          className="flex flex-wrap items-center gap-2"
         >
+          <select
+            aria-label="Filter by role"
+            value={roleFilter}
+            onChange={(e) => {
+              const nextRole = e.target.value as "" | UserRole;
+              setRoleFilter(nextRole);
+              void loadData(search, nextRole, 1);
+            }}
+            className="h-10 rounded-lg border border-ink-200 bg-white px-3 text-xs text-ink-800"
+          >
+            <option value="">All roles</option>
+            <option value="customer">customer</option>
+            <option value="manager">manager</option>
+            <option value="admin">admin</option>
+          </select>
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email..." />
           <Button type="submit" size="sm">Search</Button>
         </form>
       </div>
-      {loading ? (
+      {viewState === "loading" ? (
         <div className="flex justify-center py-16"><Spinner /></div>
-      ) : users.length === 0 ? (
-        <EmptyState title="No users found" description="Try a different search query." />
+      ) : viewState === "error" ? (
+        <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+          <div>
+            <p className="font-semibold">Unable to load users</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void loadData(search, roleFilter, page)}>
+            Retry
+          </Button>
+        </Card>
+      ) : viewState === "empty" ? (
+        <EmptyState
+          title="No users found"
+          description={search.trim() || roleFilter ? "Try a different search query or role filter." : "No registered users yet."}
+        />
       ) : (
-        <div className="space-y-3">
-          {users.map((u) => (
-            <Card key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-              <div>
-                <p className="font-semibold text-ink-950">{u.name}</p>
-                <p className="text-xs text-ink-500">{u.email}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge>{u.role}</Badge>
-                <select
-                  aria-label={`Change role for ${u.name}`}
-                  value={u.role}
-                  onChange={(e) => handleRoleChange(u.id, e.target.value as UserRole)}
-                  className="h-9 rounded-lg border border-ink-200 bg-white px-2 text-xs"
+        <div className="space-y-4">
+          <div className="space-y-3">
+            {users.map((u) => (
+              <Card key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                <div>
+                  <p className="font-semibold text-ink-950">{u.name}</p>
+                  <p className="text-xs text-ink-500">{u.email}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge>{u.role}</Badge>
+                  <select
+                    aria-label={`Change role for ${u.name}`}
+                    value={u.role}
+                    onChange={(e) => handleRoleChange(u.id, e.target.value as UserRole)}
+                    className="h-9 rounded-lg border border-ink-200 bg-white px-2 text-xs"
+                  >
+                    <option value="customer">customer</option>
+                    <option value="manager">manager</option>
+                    <option value="admin">admin</option>
+                  </select>
+                </div>
+              </Card>
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-ink-100 pt-4 text-xs text-ink-600">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page <= 1}
+                  onClick={() => void loadData(search, roleFilter, page - 1)}
                 >
-                  <option value="customer">customer</option>
-                  <option value="manager">manager</option>
-                  <option value="admin">admin</option>
-                </select>
+                  Previous
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page >= totalPages}
+                  onClick={() => void loadData(search, roleFilter, page + 1)}
+                >
+                  Next
+                </Button>
               </div>
-            </Card>
-          ))}
+            </div>
+          )}
         </div>
       )}
     </div>

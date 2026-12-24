@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "./api";
+import { buildAdminUsersQuery, parseAdminUsersPayload, type AdminUsersPage, type AdminUsersQueryParams } from "./admin-users";
 import { clientEnv } from "./env";
 import type { CateringPackage, MenuItem } from "./packages";
 import type { UserRole } from "./roles";
@@ -112,9 +113,19 @@ export interface AdminUserRecord {
   isActive: boolean;
   phone: string | null;
   address: string | null;
-  businessName: string | null;
+  businessName?: string | null;
+  businessProfile?: {
+    businessName?: string | null;
+    description?: string | null;
+    businessPhone?: string | null;
+    businessAddress?: string | null;
+    businessImage?: string | null;
+    isVerified?: boolean;
+  } | null;
   createdAt: string;
 }
+
+export type AdminUserPage = AdminUsersPage<AdminUserRecord>;
 
 export interface ContactMessageRecord {
   id: string;
@@ -327,17 +338,15 @@ export const caterproApi = {
   },
 
   // Admin
-  async getAdminUsers(params?: { role?: string; search?: string }): Promise<AdminUserRecord[]> {
-    const sp = new URLSearchParams();
-    if (params?.role) sp.set("role", params.role);
-    if (params?.search) sp.set("search", params.search);
-    const qs = sp.toString() ? `?${sp.toString()}` : "";
-    const raw = await apiFetch(`/admin/users${qs}`);
-    const payload = await raw.json();
-    // Server returns { items: [...], total: ..., page: ..., limit: ... }
-    // Extract the items array for the users list.
-    const items = Array.isArray(payload) ? payload : (payload?.items ?? []);
-    return items;
+  async getAdminUsersPage(params?: AdminUsersQueryParams): Promise<AdminUserPage> {
+    const qs = buildAdminUsersQuery(params);
+    const data = await parseJson<unknown>(await apiFetch(`/admin/users${qs}`));
+    return parseAdminUsersPayload<AdminUserRecord>(data);
+  },
+
+  async getAdminUsers(params?: AdminUsersQueryParams): Promise<AdminUserRecord[]> {
+    const page = await this.getAdminUsersPage(params);
+    return page.items;
   },
 
   async createManager(body: {
