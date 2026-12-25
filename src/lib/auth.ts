@@ -194,6 +194,14 @@ function createAuth() {
       window: 60,
       max: 100,
       customRules: {
+        "/sign-in/email": {
+          window: 60,
+          max: 10,
+        },
+        "/sign-in/social": {
+          window: 60,
+          max: 10,
+        },
         "/request-password-reset": {
           window: 600,
           max: 3,
