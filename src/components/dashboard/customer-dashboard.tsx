@@ -447,7 +447,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={busyId === bookingDetail.id}
                   onClick={() => paymentGatewayToggle("sslcommerz")}
                 >
@@ -455,7 +455,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={busyId === bookingDetail.id}
                   onClick={() => paymentGatewayToggle("stripe")}
                 >
