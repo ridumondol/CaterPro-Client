@@ -103,10 +103,10 @@ export async function sendPasswordResetEmail(
     htmlContent,
   };
 
-  const response = await fetch("https://api.brevo.com/v3/smtp/emails", {
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      "api-key": apiKey,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),

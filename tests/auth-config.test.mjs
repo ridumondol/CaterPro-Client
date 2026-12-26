@@ -222,7 +222,7 @@ test("Password reset email delivery rejects missing configuration and uses Brevo
     token: "hidden",
   });
 
-  assert.equal(request.url, "https://api.brevo.com/v3/smtp/emails");
+  assert.equal(request.url, "https://api.brevo.com/v3/smtp/email");
   const body = JSON.parse(request.options.body);
   assert.equal(body.to[0].email, "member@caterpro.com");
   assert.match(body.htmlContent, /Reset your password/);
