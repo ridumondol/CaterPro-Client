@@ -143,6 +143,72 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+const APPROVED_BREVO_ERROR_CODES: ReadonlySet<string> = new Set(["unauthorized"]);
+
+type BrevoErrorCategory =
+  | "invalid_api_key"
+  | "unauthorized_ip"
+  | "unknown_unauthorized";
+
+type BrevoErrorDiagnostic = {
+  event: "brevo-password-reset-error";
+  status: number;
+  code: string;
+  category: BrevoErrorCategory;
+};
+
+function classifyBrevoUnauthorizedMessage(message: string): BrevoErrorCategory {
+  const normalized = message.replace(/\s+/g, " ").trim();
+
+  const mentionsIp = /\b(?:ips?(?:\s+address(?:es)?)?|source\s+ip|client\s+ip)\b/i.test(normalized);
+  const hasUnauthorizedIpWording = /\b(?:not\s+authori[sz]ed|unauthori[sz]ed|unrecogni[sz]ed|not\s+recogni[sz]ed|not\s+verified|unverified|blocked|not\s+allowed|not\s+allowlisted|not\s+whitelisted|allowlist|whitelist)\b/i.test(normalized);
+  if (mentionsIp && hasUnauthorizedIpWording) {
+    return "unauthorized_ip";
+  }
+
+  const mentionsApiKey = /\b(?:api[\s_-]*)?key\b/i.test(normalized);
+  const hasInvalidKeyWording = /\b(?:not\s+found|invalid|unknown|revoked|disabled|blocked|suspended|expired|not\s+valid|unverified|not\s+verified|missing|not\s+authori[sz]ed|unauthori[sz]ed)\b/i.test(normalized);
+  if (mentionsApiKey && hasInvalidKeyWording) {
+    return "invalid_api_key";
+  }
+
+  return "unknown_unauthorized";
+}
+
+async function readBrevoErrorDiagnostic(response: Response): Promise<BrevoErrorDiagnostic> {
+  const base = {
+    event: "brevo-password-reset-error" as const,
+    status: response.status,
+  };
+
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    return { ...base, code: "unknown", category: "unknown_unauthorized" };
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ...base, code: "unknown", category: "unknown_unauthorized" };
+  }
+
+  const error = body as Record<string, unknown>;
+  const approvedCode =
+    typeof error.code === "string" && APPROVED_BREVO_ERROR_CODES.has(error.code)
+      ? error.code
+      : "unknown";
+
+  if (typeof error.code !== "string" || typeof error.message !== "string") {
+    return { ...base, code: approvedCode, category: "unknown_unauthorized" };
+  }
+
+  return {
+    ...base,
+    code: approvedCode,
+    category: classifyBrevoUnauthorizedMessage(error.message),
+  };
+}
+
 export async function sendPasswordResetEmail(
   data: {
     user: { name?: string; email: string };
@@ -184,27 +250,21 @@ export async function sendPasswordResetEmail(
   });
 
   if (!response.ok) {
+    const diagnostic = await readBrevoErrorDiagnostic(response);
+    console.error(JSON.stringify(diagnostic));
     throw new Error(`Password reset email could not be delivered: ${response.status}`);
   }
 }
 
-function createAuth() {
-  const baseURL = resolveAuthBaseURL();
-  const issuer = baseURL;
-  const audience = baseURL;
-
-  const mongo = requireMongoDatabase();
-  const mongoClient = new MongoClient(mongo.uri, {
-    maxPoolSize: 10,
-    minPoolSize: 0,
-    maxIdleTimeMS: 60_000,
-    connectTimeoutMS: 10_000,
-    serverSelectionTimeoutMS: 30_000,
-    retryReads: true,
-    retryWrites: true,
-  });
-  authMongoClient = mongoClient;
-  const dbName = mongo.dbName;
+function createBetterAuthInstance(options: {
+  baseURL: string;
+  appUrl: string;
+  issuer: string;
+  audience: string;
+  mongoClient: MongoClient;
+  dbName: string;
+}) {
+  const { baseURL, appUrl, issuer, audience, mongoClient, dbName } = options;
 
   return betterAuth({
     baseURL,
@@ -245,6 +305,14 @@ function createAuth() {
       window: 60,
       max: 100,
       customRules: {
+        "/sign-in/email": {
+          window: 60,
+          max: 10,
+        },
+        "/sign-in/social": {
+          window: 60,
+          max: 10,
+        },
         "/request-password-reset": {
           window: 600,
           max: 3,
@@ -307,24 +375,121 @@ function createAuth() {
   });
 }
 
-export type CaterProAuth = ReturnType<typeof createAuth>;
+export type CaterProAuth = ReturnType<typeof createBetterAuthInstance>;
 
-let cachedAuth: CaterProAuth | null = null;
-let authMongoClient: MongoClient | null = null;
+interface AuthResource {
+  instance: CaterProAuth;
+  close: () => Promise<void> | void;
+}
 
-/** Lazily creates the BetterAuth instance so builds do not require secrets. */
-export function getAuth(): CaterProAuth {
-  if (!cachedAuth) {
-    cachedAuth = createAuth();
+type AuthResourceFactory = () => Promise<AuthResource>;
+
+async function createDefaultAuthResource(): Promise<AuthResource> {
+  const baseURL = resolveAuthBaseURL();
+  const appUrl = baseURL;
+  const issuer = baseURL;
+  const audience = baseURL;
+
+  const mongo = requireMongoDatabase();
+  const mongoClient = new MongoClient(mongo.uri, {
+    maxPoolSize: 10,
+    minPoolSize: 0,
+    maxIdleTimeMS: 60_000,
+    connectTimeoutMS: 10_000,
+    serverSelectionTimeoutMS: 30_000,
+    retryReads: true,
+    retryWrites: true,
+  });
+
+  try {
+    await mongoClient.connect();
+    const instance = createBetterAuthInstance({
+      baseURL,
+      appUrl,
+      issuer,
+      audience,
+      mongoClient,
+      dbName: mongo.dbName,
+    });
+    return {
+      instance,
+      close: async () => {
+        await mongoClient.close();
+      },
+    };
+  } catch (error) {
+    await mongoClient.close().catch(() => undefined);
+    throw error;
   }
-  return cachedAuth;
+}
+
+/**
+ * Creates a single-flight BetterAuth lifecycle. Failed or closed instances are
+ * never cached, so the next caller retries with a fresh MongoDB connection.
+ */
+export function createAuthLifecycle(createResource: AuthResourceFactory) {
+  let cached: AuthResource | null = null;
+  let pending: Promise<AuthResource> | null = null;
+  let generation = 0;
+
+  async function getAuth(): Promise<CaterProAuth> {
+    if (cached) return cached.instance;
+    if (!pending) {
+      const startGeneration = generation;
+      const creation = (async () => {
+        try {
+          const resource = await createResource();
+          if (startGeneration !== generation) {
+            await resource.close();
+            throw new Error("Authentication initialization was cancelled because auth was closed.");
+          }
+          cached = resource;
+          return resource;
+        } finally {
+          if (startGeneration === generation) pending = null;
+        }
+      })();
+      pending = creation;
+    }
+    const resource = await pending;
+    return resource.instance;
+  }
+
+  async function close(): Promise<void> {
+    generation += 1;
+    const active = cached;
+    const inFlight = pending;
+    cached = null;
+    pending = null;
+
+    if (inFlight) {
+      try {
+        await inFlight;
+      } catch {
+        // A failed or cancelled initialization is already closed by its creator.
+      }
+    }
+    if (active) {
+      await active.close();
+    }
+  }
+
+  return { getAuth, close };
+}
+
+const defaultAuthLifecycle = createAuthLifecycle(createDefaultAuthResource);
+
+/** Lazily connects and creates the BetterAuth instance so builds do not require secrets. */
+export function getAuth(): Promise<CaterProAuth> {
+  return defaultAuthLifecycle.getAuth();
+}
+
+/** Closes the active BetterAuth MongoDB client; primarily for shutdown and tests. */
+export function closeAuth(): Promise<void> {
+  return defaultAuthLifecycle.close();
 }
 
 /** Closes the MongoDB client when a one-shot auth script finishes. */
 export async function closeAuthDatabase(): Promise<void> {
-  if (authMongoClient) {
-    await authMongoClient.close();
-    authMongoClient = null;
-    cachedAuth = null;
-  }
+  await defaultAuthLifecycle.close();
 }

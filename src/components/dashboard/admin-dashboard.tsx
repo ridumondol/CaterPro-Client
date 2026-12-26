@@ -15,6 +15,8 @@ import {
 } from "@/lib/caterpro-api";
 import type { CateringPackage } from "@/lib/packages";
 import type { UserRole } from "@/lib/roles";
+import { changePasswordSchema } from "@/lib/validation";
+import { toFieldErrors } from "@/lib/form-errors";
 import { MonthlyRevenueChart, PopularPackagesChart, StatusDistributionChart } from "@/components/dashboard/analytics-charts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1044,50 +1046,31 @@ function ChangePasswordSection() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  async function handleChangePassword(e: React.FormEvent) {
+  async function handleChangePassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormErrors({});
 
-    if (!currentPassword.trim()) {
-      setFormErrors((prev) => ({ ...prev, currentPassword: "Current password is required" }));
+    const parsed = changePasswordSchema.safeParse({
+      currentPassword,
+      newPassword,
+      confirmPassword,
+    });
+    if (!parsed.success) {
+      setFormErrors(toFieldErrors(parsed.error));
       return;
     }
 
-    if (!newPassword.trim()) {
-      setFormErrors((prev) => ({ ...prev, newPassword: "New password is required" }));
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      setFormErrors((prev) => ({ ...prev, newPassword: "New password must be at least 6 characters" }));
-      return;
-    }
-
-    if (!/[a-z]/.test(newPassword)) {
-      setFormErrors((prev) => ({ ...prev, newPassword: "New password must contain at least one lowercase letter" }));
-      return;
-    }
-
-    if (!/[A-Z]/.test(newPassword)) {
-      setFormErrors((prev) => ({ ...prev, newPassword: "New password must contain at least one uppercase letter" }));
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setFormErrors((prev) => ({ ...prev, confirmPassword: "Passwords do not match" }));
-      return;
-    }
-
-    setLoading(true);
+    setSaving(true);
     try {
       await caterproApi.changePassword({
-        currentPassword: currentPassword.trim(),
-        newPassword: newPassword.trim(),
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword,
       });
       toast.success("Password changed successfully.");
       setCurrentPassword("");
@@ -1096,83 +1079,93 @@ function ChangePasswordSection() {
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not change password.");
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   }
 
   return (
-    <Card className="max-w-2xl p-6">
-      <h2 className="text-xl font-semibold text-ink-950">Change password</h2>
-      <form onSubmit={handleChangePassword} className="mt-5 space-y-4">
-        <Field label="Current password" htmlFor="current-password">
+    <Card className="max-w-lg p-6">
+      <h1 className="text-xl font-semibold text-ink-950">Change password</h1>
+      <form onSubmit={handleChangePassword} noValidate className="mt-5 space-y-4">
+        <Field label="Current password" htmlFor="current-password" error={formErrors.currentPassword} required>
           <div className="relative">
             <Input
               id="current-password"
               type={showCurrentPassword ? "text" : "password"}
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="pr-10"
+              disabled={saving}
+              invalid={Boolean(formErrors.currentPassword)}
+              className="pr-11"
             />
             <button
               type="button"
-              onClick={() => setShowCurrentPassword((prev) => !prev)}
+              onClick={() => setShowCurrentPassword((visible) => !visible)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 hover:text-ink-800"
               aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
             >
               {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {formErrors.currentPassword && (
-            <p id="current-password-error" role="alert" className="mt-1 text-sm text-red-600">
-              {formErrors.currentPassword}
-            </p>
-          )}
         </Field>
 
-        <Field label="New password" htmlFor="new-password">
+        <Field
+          label="New password"
+          htmlFor="new-password"
+          error={formErrors.newPassword}
+          hint="At least 8 characters, with a letter and a number."
+          required
+        >
           <div className="relative">
             <Input
               id="new-password"
               type={showNewPassword ? "text" : "password"}
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="pr-10"
+              disabled={saving}
+              invalid={Boolean(formErrors.newPassword)}
+              className="pr-11"
             />
             <button
               type="button"
-              onClick={() => setShowNewPassword((prev) => !prev)}
+              onClick={() => setShowNewPassword((visible) => !visible)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 hover:text-ink-800"
               aria-label={showNewPassword ? "Hide new password" : "Show new password"}
             >
               {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          {formErrors.newPassword && (
-            <p id="new-password-error" role="alert" className="mt-1 text-sm text-red-600">
-              {formErrors.newPassword}
-            </p>
-          )}
         </Field>
 
-        <Field label="Confirm new password" htmlFor="confirm-password">
-          <Input
-            id="confirm-password"
-            type={showNewPassword ? "text" : "password"}
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-          />
-          {formErrors.confirmPassword && (
-            <p id="confirm-password-error" role="alert" className="mt-1 text-sm text-red-600">
-              {formErrors.confirmPassword}
-            </p>
-          )}
+        <Field label="Confirm new password" htmlFor="confirm-password" error={formErrors.confirmPassword} required>
+          <div className="relative">
+            <Input
+              id="confirm-password"
+              type={showConfirmPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              disabled={saving}
+              invalid={Boolean(formErrors.confirmPassword)}
+              className="pr-11"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((visible) => !visible)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-500 hover:text-ink-800"
+              aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+            >
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
         </Field>
 
-        <Button type="submit" disabled={loading}>
-          {loading ? "Saving..." : "Change Password"}
+        <Button type="submit" disabled={saving}>
+          {saving ? "Saving..." : "Change password"}
         </Button>
       </form>
     </Card>
   );
 }
-

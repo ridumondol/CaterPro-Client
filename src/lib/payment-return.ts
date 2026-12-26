@@ -1,37 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { collectPaymentReturnParams } from "./payment-return-params.ts";
 
 export async function redirectPaymentCallback(
   request: NextRequest,
   outcome: "success" | "failure" | "cancel",
 ): Promise<NextResponse> {
+  const formData =
+    request.method === "POST"
+      ? await request.formData().catch(() => null)
+      : null;
+  const params = collectPaymentReturnParams(request.nextUrl.searchParams, formData);
+  // The route determines the outcome; never let a callback-supplied field
+  // override it. Stripe's session_id remains available for server verification.
+  params.set("payment", outcome);
+
   const target = request.nextUrl.clone();
   target.pathname = "/dashboard/customer/bookings";
-
-  let formTranId = "";
-  let formValId = "";
-  if (request.method === "POST") {
-    const form = await request.formData().catch(() => null);
-    if (form) {
-      const tran = form.get("tran_id");
-      const val = form.get("val_id");
-      if (typeof tran === "string") formTranId = tran.trim();
-      if (typeof val === "string") formValId = val.trim();
-    }
-  }
-
-  // Stripe Checkout returns the Checkout Session ID as session_id.
-  const sessionId = request.nextUrl.searchParams.get("session_id");
-  if (sessionId && !target.searchParams.get("val_id")) {
-    target.searchParams.set("val_id", sessionId);
-  }
-
-  target.searchParams.set("payment", outcome);
-  if (formTranId && !target.searchParams.get("tran_id")) {
-    target.searchParams.set("tran_id", formTranId);
-  }
-  if (formValId && !target.searchParams.get("val_id")) {
-    target.searchParams.set("val_id", formValId);
-  }
-
+  target.search = params.toString();
   return NextResponse.redirect(target, 303);
 }

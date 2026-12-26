@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  extractItemsFromPayload,
+  toPaginatedPayload,
+  type PaginatedPayload,
+} from "./api-contracts";
 import { apiFetch } from "./api";
 import { buildAdminUsersQuery, parseAdminUsersPayload, type AdminUsersPage, type AdminUsersQueryParams } from "./admin-users";
 import { unwrapPaginatedItems, unwrapPaginatedPage } from "./api-pagination";
@@ -188,11 +193,36 @@ export interface ContactMessageRecord {
   createdAt: string;
 }
 
+export interface PaymentGatewayRecord {
+  method: "Stripe" | "SSLCommerz";
+  name: string;
+  available: boolean;
+  description: string;
+}
+
+export interface PaymentInitiationResponse {
+  gatewayUrl: string;
+  transaction: TransactionRecord;
+  booking: BookingRecord;
+}
+
+export interface PaymentVerificationResponse {
+  transaction: TransactionRecord;
+  booking: BookingRecord;
+}
+
+function paginationLimitSuffix(query: string, limit = 100): string {
+  const params = new URLSearchParams(query);
+  if (!params.has("limit")) params.set("limit", String(limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const caterproApi = {
   // Public
   async getActiveCategories(): Promise<CategoryRecord[]> {
     const res = await fetch(`${clientEnv.apiUrl}/categories/active`, { cache: "no-store" });
-    return parseJson<CategoryRecord[]>(res);
+    return extractItemsFromPayload<CategoryRecord>(await parseJson<unknown>(res));
   },
 
   async getPublicReviews(packageId?: string): Promise<ReviewRecord[]> {
@@ -355,10 +385,9 @@ export const caterproApi = {
 
   // Payments
   async getPaymentGateways(): Promise<PaymentGatewayRecord[]> {
-    const data = await parseJson<{ items?: PaymentGatewayRecord[] }>(
-      await apiFetch("/payments/gateways"),
+    return unwrapPaginatedItems<PaymentGatewayRecord>(
+      await parseJson<unknown>(await apiFetch("/payments/gateways")),
     );
-    return Array.isArray(data.items) ? data.items : [];
   },
 
   async initiatePayment(bookingId: string, gateway?: PaymentMethod): Promise<{

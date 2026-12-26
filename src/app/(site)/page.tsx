@@ -64,8 +64,8 @@ export default function HomePage() {
                 Explore catering services
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href="/register" className={buttonStyles({ variant: "secondary", size: "lg", className: "border-white/25 bg-white/10 text-white hover:bg-white/20" })}>
-                Become a catering partner
+              <Link href="/contact" className={buttonStyles({ variant: "secondary", size: "lg", className: "border-white/25 bg-white/10 text-white hover:bg-white/20" })}>
+                Partner with CaterPro
               </Link>
             </div>
           </Reveal>
@@ -162,9 +162,9 @@ export default function HomePage() {
             <Image src="/images/buffet-food.jpg" alt="Catering spread" fill sizes="100vw" className="object-cover opacity-20" />
             <div className="relative max-w-2xl">
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Run a catering business? Grow with CaterPro.</h2>
-              <p className="mt-4 text-base leading-7 text-brand-50">Create packages, receive event requests, and manage your calendar from a dashboard built for catering teams.</p>
-              <Link href="/register" className={buttonStyles({ variant: "secondary", size: "lg", className: "mt-8 border-white/30 bg-white text-brand-700 hover:bg-brand-50" })}>
-                Join as a catering partner
+              <p className="mt-4 text-base leading-7 text-brand-50">Catering partners are onboarded through our team. Send us a message to discuss joining CaterPro and managing event requests from a dedicated dashboard.</p>
+              <Link href="/contact" className={buttonStyles({ variant: "secondary", size: "lg", className: "mt-8 border-white/30 bg-white text-brand-700 hover:bg-brand-50" })}>
+                Contact our partnerships team
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>

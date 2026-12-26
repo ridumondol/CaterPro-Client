@@ -6,7 +6,12 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Bot, Send } from "lucide-react";
-import { ApiError, caterproApi, type BookingRecord } from "@/lib/caterpro-api";
+import {
+  ApiError,
+  caterproApi,
+  type BookingRecord,
+  type PaymentGatewayRecord,
+} from "@/lib/caterpro-api";
 import { PackagesBrowser } from "@/components/packages-browser";
 import { CustomerBookingsSection } from "@/components/dashboard/customer-bookings";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +27,30 @@ const currency = new Intl.NumberFormat("en-BD", {
   currency: "BDT",
   maximumFractionDigits: 0,
 });
+
+type CheckoutGateway = "stripe" | "sslcommerz";
+
+function toCheckoutGateway(method: string): CheckoutGateway | null {
+  if (method === "Stripe") return "stripe";
+  if (method === "SSLCommerz") return "sslcommerz";
+  return null;
+}
+
+function pickDefaultGateway(
+  gateways: PaymentGatewayRecord[],
+  current: CheckoutGateway | null,
+): CheckoutGateway | null {
+  if (current) {
+    const stillAvailable = gateways.some(
+      (gateway) => gateway.available && toCheckoutGateway(gateway.method) === current,
+    );
+    if (stillAvailable) return current;
+  }
+  for (const gateway of gateways) {
+    if (gateway.available) return toCheckoutGateway(gateway.method);
+  }
+  return null;
+}
 
 export function CustomerDashboardView({ section, detailId }: { section: string; detailId?: string }) {
   if (section === "packages") {

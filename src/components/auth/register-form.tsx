@@ -2,11 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { resolvePostAuthPath, sanitizeNextPath } from "@/lib/next-path";
 import { dashboardPathForRole, normalizeRole } from "@/lib/roles";
+import {
+  getRegisteredUserId,
+  isAuthenticatedRegistrationSession,
+  REGISTRATION_NOT_VERIFIED_MESSAGE,
+} from "@/lib/registration";
 import { signupSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
 import { GoogleAuthButton } from "@/components/google-auth-button";
@@ -28,17 +34,27 @@ const emptyValues: Record<FieldName, string> = {
 
 export function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
   const { data, isPending } = authClient.useSession();
   const [values, setValues] = useState(emptyValues);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [registrationVerificationFailed, setRegistrationVerificationFailed] = useState(false);
 
   useEffect(() => {
-    if (isPending || !data?.session) return;
-    router.replace(dashboardPathForRole(normalizeRole(data.user.role) ?? "customer"));
-  }, [data?.session, data?.user?.role, isPending, router]);
+    if (isPending || !data?.session || registrationVerificationFailed) return;
+    const role = normalizeRole(data.user.role) ?? "customer";
+    router.replace(
+      resolvePostAuthPath({
+        nextPath,
+        role,
+        dashboardPath: dashboardPathForRole(role),
+      }),
+    );
+  }, [data?.session, data?.user?.role, isPending, nextPath, registrationVerificationFailed, router]);
 
   function setField(name: FieldName, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -55,6 +71,7 @@ export function RegisterForm() {
     }
     setErrors({});
     setSubmitting(true);
+    setRegistrationVerificationFailed(true);
     try {
       const result = await Promise.race([
         authClient.signUp.email({
@@ -73,8 +90,38 @@ export function RegisterForm() {
         return;
       }
 
+      const userId = getRegisteredUserId(result);
+      if (!userId) {
+        setFormError(REGISTRATION_NOT_VERIFIED_MESSAGE);
+        return;
+      }
+
+      let sessionResult: unknown = null;
+      try {
+        sessionResult = await Promise.race([
+          authClient.getSession(),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error("Session verification timed out")), 10_000),
+          ),
+        ]);
+      } catch {
+        sessionResult = null;
+      }
+
+      if (!isAuthenticatedRegistrationSession(sessionResult, userId)) {
+        setFormError(REGISTRATION_NOT_VERIFIED_MESSAGE);
+        return;
+      }
+
+      setRegistrationVerificationFailed(false);
       toast.success("Your customer account is ready.");
-      router.replace(dashboardPathForRole("customer"));
+      router.replace(
+        resolvePostAuthPath({
+          nextPath,
+          role: "customer",
+          dashboardPath: dashboardPathForRole("customer"),
+        }),
+      );
       router.refresh();
     } catch {
       setFormError("Registration timed out or the server was unavailable. Please try again.");
@@ -83,7 +130,7 @@ export function RegisterForm() {
     }
   }
 
-  if (isPending || data?.session) {
+  if (!registrationVerificationFailed && (isPending || data?.session)) {
     return <div className="flex min-h-64 items-center justify-center"><Spinner label="Checking your session" className="text-brand-700" /></div>;
   }
 
@@ -126,8 +173,8 @@ export function RegisterForm() {
       </div>
 
       <div className="space-y-3">
-        <GoogleAuthButton mode="signup" />
-        <GitHubAuthButton mode="signup" />
+        <GoogleAuthButton mode="signup" nextPath={nextPath} />
+        <GitHubAuthButton mode="signup" nextPath={nextPath} />
       </div>
 
       <p className="mt-8 text-center text-sm text-ink-600">

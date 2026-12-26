@@ -9,22 +9,23 @@ https://caterpro-client-amber.vercel.app/
 ## Key Features
 - Email/password sign-in and optional Google and GitHub OAuth through BetterAuth with the MongoDB adapter. Configure each OAuth provider's client ID and secret to enable it; leave its credentials unset to disable that provider.
 - Forgot-password and reset-password flows use BetterAuth verification tokens, expire after one hour, and revoke sessions after a successful reset.
-- Password reset email delivery uses Brevo with server-runtime `BREVO_API_KEY`, `EMAIL_FROM`, and optional `EMAIL_FROM_NAME`.
+- Password reset email delivery uses Brevo with `BREVO_API_KEY`, `EMAIL_FROM`, and optional `EMAIL_FROM_NAME`; leave the API key and sender unset only for local development where mail delivery is intentionally unavailable.
 
 ## Password Reset Configuration
 
-Password reset emails use Brevo. Configure these variables in the Next.js hosting provider:
+Password reset emails use Brevo. Configure these variables in the Vercel project:
 
 - `BREVO_API_KEY`: a Brevo API key.
-- `EMAIL_FROM`: a verified sender email address.
-- `EMAIL_FROM_NAME`: optional sender display name; defaults to `CaterPro`.
+- `EMAIL_FROM`: a verified Brevo sender, for example `noreply@your-verified-domain.example`.
+- `EMAIL_FROM_NAME` (optional): the sender display name.
 - Keep `BETTER_AUTH_URL` set to the public frontend origin.
 - Keep `NEXT_PUBLIC_APP_URL` set to the public frontend origin.
 
-Verify the sender/domain with Brevo before enabling production email. Missing configuration or a Brevo rejection is reported as a delivery failure.
+Brevo requires sender/domain verification before production mail can be sent from a custom sender. Without `BREVO_API_KEY` or `EMAIL_FROM`, BetterAuth returns a delivery failure instead of claiming an email was sent.
 - New users always receive the `customer` role; privileged roles cannot be self-assigned.
 - JWT access-token helper that attaches `Authorization: Bearer <JWT>` to Express API requests.
 - Role-scoped dashboards: customer bookings/payments/reviews, manager catalogue and booking workflow, admin users/categories/contact inbox.
+- SSLCommerz and Stripe checkout for confirmed active bookings, with server-side payment verification.
 - Public package browser, booking request form, testimonials shown only when data exists, and a public contact form.
 - Monthly revenue, booking-status and popular-package charts on the dashboards.
 - CaterPro Assistant answers grounded in published database packages.
@@ -48,7 +49,7 @@ Verify the sender/domain with Brevo before enabling production email. Missing co
 Optional public display variables: `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_SOCIAL_FACEBOOK`, `NEXT_PUBLIC_SOCIAL_INSTAGRAM`, `NEXT_PUBLIC_SOCIAL_X`. Unset values hide the corresponding footer and contact-page items.
 
 ## Verification
-- `npm test`: 30 tests passed.
+- `npm test`
 - `npm run typecheck`: passed.
 - `npm run lint`: passed with no warnings.
 - `npm run build`: passed.

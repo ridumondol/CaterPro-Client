@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Reveal } from "@/components/ui/reveal";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { clientEnv } from "@/lib/env";
+import { extractItemsFromPayload } from "@/lib/api-contracts";
 
 interface Testimonial {
   id: string;
@@ -38,7 +39,7 @@ export function DynamicTestimonials() {
       .then((response) => (response.ok ? response.json() : null))
       .then((payload) => {
         if (!active || !payload) return;
-        const raw = unwrapPaginatedItems<unknown>(payload);
+        const raw = extractItemsFromPayload<unknown>(payload);
         setItems(raw.flatMap((entry) => {
           const item = asTestimonial(entry);
           return item ? [item] : [];
