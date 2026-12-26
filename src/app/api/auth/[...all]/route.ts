@@ -1,33 +1,36 @@
 import { toNextJsHandler } from "better-auth/next-js";
 import { getAuth } from "@/lib/auth";
+import { createAuthHandlerCache } from "@/lib/auth-handler-cache";
 
-type AuthHandlers = ReturnType<typeof toNextJsHandler>;
+const authHandlerCache = createAuthHandlerCache(getAuth, (auth) =>
+  toNextJsHandler(auth.handler),
+);
 
-let handlers: AuthHandlers | null = null;
-
-function getHandlers(): AuthHandlers {
-  if (!handlers) {
-    handlers = toNextJsHandler(getAuth().handler);
-  }
-  return handlers;
+async function getHandlers() {
+  return authHandlerCache.getHandlers();
 }
 
 export async function GET(request: Request) {
-  return getHandlers().GET(request);
+  const handlers = await getHandlers();
+  return handlers.GET(request);
 }
 
 export async function POST(request: Request) {
-  return getHandlers().POST(request);
+  const handlers = await getHandlers();
+  return handlers.POST(request);
 }
 
 export async function PUT(request: Request) {
-  return getHandlers().PUT(request);
+  const handlers = await getHandlers();
+  return handlers.PUT(request);
 }
 
 export async function PATCH(request: Request) {
-  return getHandlers().PATCH(request);
+  const handlers = await getHandlers();
+  return handlers.PATCH(request);
 }
 
 export async function DELETE(request: Request) {
-  return getHandlers().DELETE(request);
+  const handlers = await getHandlers();
+  return handlers.DELETE(request);
 }

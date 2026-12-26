@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  extractItemsFromPayload,
+  toPaginatedPayload,
+  type PaginatedPayload,
+} from "./api-contracts";
 import { apiFetch } from "./api";
 import { clientEnv } from "./env";
 import type { CateringPackage, MenuItem } from "./packages";
@@ -39,15 +44,19 @@ export interface CategoryRecord {
 
 export interface BookingRecord {
   id: string;
+  bookingCode: string;
   customerId: string;
   customerName: string;
   customerEmail: string;
   managerId: string;
   packageId: string;
   packageName: string;
-  packagePricePerPerson: number;
-  menuSnapshot: MenuItem[];
-  managerSnapshot: {
+  packageImage?: string | null;
+  packageDescription?: string;
+  pricePerPerson: number;
+  minimumGuests?: number;
+  menuItems: MenuItem[];
+  manager: {
     name: string;
     businessName: string;
     businessPhone: string | null;
@@ -61,7 +70,11 @@ export interface BookingRecord {
   totalAmount: number;
   status: "Pending" | "Confirmed" | "Preparation" | "In Progress" | "Completed" | "Rejected" | "Cancelled";
   paymentStatus: "Unpaid" | "Awaiting Payment" | "Pending" | "Paid" | "Failed" | "Refunded";
+  awaitingPayment?: boolean;
+  transactionId?: string | null;
+  cancellationReason?: string | null;
   rejectionReason: string | null;
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -70,15 +83,21 @@ export interface TransactionRecord {
   id: string;
   transactionId: string;
   bookingId: string;
+  bookingCode?: string;
   customerId: string;
   customerName: string;
   managerId: string;
   amount: number;
   currency: string;
-  method: string;
+  paymentMethod: string;
   status: "Pending" | "Paid" | "Failed" | "Refunded";
-  gatewayResponse: Record<string, unknown> | null;
+  gatewaySessionKey?: string | null;
+  gatewayUrl?: string | null;
+  failureReason?: string | null;
+  gatewayResponse?: Record<string, unknown> | null;
   createdAt: string;
+  updatedAt?: string;
+  paidAt?: string | null;
 }
 
 export interface ReviewRecord {
@@ -114,17 +133,43 @@ export interface ContactMessageRecord {
   createdAt: string;
 }
 
+export interface PaymentGatewayRecord {
+  method: "Stripe" | "SSLCommerz";
+  name: string;
+  available: boolean;
+  description: string;
+}
+
+export interface PaymentInitiationResponse {
+  gatewayUrl: string;
+  transaction: TransactionRecord;
+  booking: BookingRecord;
+}
+
+export interface PaymentVerificationResponse {
+  transaction: TransactionRecord;
+  booking: BookingRecord;
+}
+
+function paginationLimitSuffix(query: string, limit = 100): string {
+  const params = new URLSearchParams(query);
+  if (!params.has("limit")) params.set("limit", String(limit));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const caterproApi = {
   // Public
   async getActiveCategories(): Promise<CategoryRecord[]> {
     const res = await fetch(`${clientEnv.apiUrl}/categories/active`, { cache: "no-store" });
-    return parseJson<CategoryRecord[]>(res);
+    return extractItemsFromPayload<CategoryRecord>(await parseJson<unknown>(res));
   },
 
   async getPublicReviews(packageId?: string): Promise<ReviewRecord[]> {
-    const qs = packageId ? `?packageId=${encodeURIComponent(packageId)}` : "";
-    const res = await fetch(`${clientEnv.apiUrl}/reviews${qs}`, { cache: "no-store" });
-    return parseJson<ReviewRecord[]>(res);
+    const params = new URLSearchParams({ limit: "100" });
+    if (packageId) params.set("packageId", packageId);
+    const res = await fetch(`${clientEnv.apiUrl}/reviews?${params.toString()}`, { cache: "no-store" });
+    return extractItemsFromPayload<ReviewRecord>(await parseJson<unknown>(res));
   },
 
   // Profile
@@ -154,11 +199,13 @@ export const caterproApi = {
 
   // Packages
   async getMyPackages(): Promise<CateringPackage[]> {
-    return parseJson(await apiFetch("/packages/mine"));
+    const payload = await parseJson<unknown>(await apiFetch("/packages/mine?limit=100"));
+    return extractItemsFromPayload<CateringPackage>(payload);
   },
 
-  async getAllPackagesAdmin(): Promise<{ items: CateringPackage[]; total: number }> {
-    return parseJson(await apiFetch("/packages?limit=100"));
+  async getAllPackagesAdmin(): Promise<PaginatedPayload<CateringPackage>> {
+    const payload = await parseJson<unknown>(await apiFetch("/packages?limit=100"));
+    return toPaginatedPayload<CateringPackage>(payload);
   },
 
   async createPackage(body: Record<string, unknown>): Promise<CateringPackage> {
@@ -187,8 +234,9 @@ export const caterproApi = {
 
   // Bookings
   async getBookings(query = ""): Promise<BookingRecord[]> {
-    const suffix = query ? `?${query}` : "";
-    return parseJson(await apiFetch(`/bookings${suffix}`));
+    const suffix = paginationLimitSuffix(query);
+    const payload = await parseJson<unknown>(await apiFetch(`/bookings${suffix}`));
+    return extractItemsFromPayload<BookingRecord>(payload);
   },
 
   async getBookingById(id: string): Promise<BookingRecord> {
@@ -244,12 +292,12 @@ export const caterproApi = {
   },
 
   // Payments
-  async initiatePayment(bookingId: string, gateway?: "stripe" | "sslcommerz"): Promise<{
-    gatewayUrl?: string;
-    transactionId: string;
-    amount: number;
-    status: string;
-  }> {
+  async getPaymentGateways(): Promise<PaymentGatewayRecord[]> {
+    const payload = await parseJson<unknown>(await apiFetch("/payments/gateways"));
+    return extractItemsFromPayload<PaymentGatewayRecord>(payload);
+  },
+
+  async initiatePayment(bookingId: string, gateway?: "stripe" | "sslcommerz"): Promise<PaymentInitiationResponse> {
     return parseJson(
       await apiFetch("/payments/initiate", {
         method: "POST",
@@ -259,7 +307,7 @@ export const caterproApi = {
     );
   },
 
-  async verifyPayment(transactionId: string, valId?: string): Promise<TransactionRecord> {
+  async verifyPayment(transactionId: string, valId?: string): Promise<PaymentVerificationResponse> {
     return parseJson(
       await apiFetch("/payments/verify", {
         method: "POST",
@@ -270,8 +318,10 @@ export const caterproApi = {
   },
 
   async getTransactions(status?: string): Promise<TransactionRecord[]> {
-    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-    return parseJson(await apiFetch(`/payments/transactions${qs}`));
+    const params = new URLSearchParams({ limit: "100" });
+    if (status) params.set("status", status);
+    const payload = await parseJson<unknown>(await apiFetch(`/payments/transactions?${params.toString()}`));
+    return extractItemsFromPayload<TransactionRecord>(payload);
   },
 
   // Reviews
@@ -315,16 +365,11 @@ export const caterproApi = {
 
   // Admin
   async getAdminUsers(params?: { role?: string; search?: string }): Promise<AdminUserRecord[]> {
-    const sp = new URLSearchParams();
+    const sp = new URLSearchParams({ limit: "100" });
     if (params?.role) sp.set("role", params.role);
     if (params?.search) sp.set("search", params.search);
-    const qs = sp.toString() ? `?${sp.toString()}` : "";
-    const raw = await apiFetch(`/admin/users${qs}`);
-    const payload = await raw.json();
-    // Server returns { items: [...], total: ..., page: ..., limit: ... }
-    // Extract the items array for the users list.
-    const items = Array.isArray(payload) ? payload : (payload?.items ?? []);
-    return items;
+    const payload = await parseJson<unknown>(await apiFetch(`/admin/users?${sp.toString()}`));
+    return extractItemsFromPayload<AdminUserRecord>(payload);
   },
 
   async createManager(body: {
@@ -364,7 +409,8 @@ export const caterproApi = {
   },
 
   async getAllCategoriesAdmin(): Promise<CategoryRecord[]> {
-    return parseJson(await apiFetch("/categories"));
+    const payload = await parseJson<unknown>(await apiFetch("/categories/admin?limit=100"));
+    return extractItemsFromPayload<CategoryRecord>(payload);
   },
 
   async createCategory(body: {
@@ -397,6 +443,7 @@ export const caterproApi = {
   },
 
   async getContactMessages(): Promise<ContactMessageRecord[]> {
-    return parseJson(await apiFetch("/contact"));
+    const payload = await parseJson<unknown>(await apiFetch("/contact?limit=100"));
+    return extractItemsFromPayload<ContactMessageRecord>(payload);
   },
 };

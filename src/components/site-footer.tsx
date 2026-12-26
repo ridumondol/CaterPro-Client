@@ -1,14 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
-import { toast } from "sonner";
-import { newsletterSchema } from "@/lib/validation";
 import { siteConfig } from "@/config/site";
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 const quickLinks = [
   { href: "/", label: "Home" },
@@ -18,9 +13,6 @@ const quickLinks = [
 ];
 
 export function SiteFooter() {
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState("");
-
   const hasContactInfo = Boolean(
     siteConfig.contactEmail || siteConfig.contactPhone || siteConfig.contactAddress
   );
@@ -36,18 +28,6 @@ export function SiteFooter() {
       ? { href: siteConfig.socialLinks.x, label: "CaterPro on X", text: "X", className: "text-sm" }
       : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
-
-  function handleSubscribe(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const parsed = newsletterSchema.safeParse(email.trim());
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Enter a valid email address.");
-      return;
-    }
-    setError("");
-    toast.message("Newsletter signup is a UI preview and is not connected yet.");
-    setEmail("");
-  }
 
   return (
     <footer className="mt-auto border-t border-ink-100 bg-ink-950 text-ink-100">
@@ -117,21 +97,13 @@ export function SiteFooter() {
         <div>
           <h2 className="text-sm font-semibold uppercase tracking-wider text-white">Newsletter</h2>
           <p className="mt-5 text-sm leading-7 text-ink-300">Event planning tips and new catering ideas, straight to your inbox.</p>
-          <form onSubmit={handleSubscribe} className="mt-4 space-y-2" noValidate>
-            <label htmlFor="newsletter-email" className="sr-only">Email address for newsletter</label>
-            <Input
-              id="newsletter-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              invalid={Boolean(error)}
-              aria-describedby={error ? "newsletter-error" : undefined}
-              className="border-white/15 bg-white/10 text-white placeholder:text-ink-400 focus:border-brand-300"
-            />
-            {error ? <p id="newsletter-error" className="text-xs text-red-300">{error}</p> : null}
-            <Button type="submit" variant="accent" fullWidth>Subscribe</Button>
-          </form>
+          <p className="mt-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-ink-300">
+            Newsletter signup is not available yet. Please check back soon or{" "}
+            <Link href="/contact" className="font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">
+              contact our team
+            </Link>
+            .
+          </p>
         </div>
       </div>
 

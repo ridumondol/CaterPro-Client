@@ -529,7 +529,11 @@ test("Social login uses the deployed app callback and a timeout", async () => {
     "utf8",
   );
   assert.match(source, /Social sign-in timed out/);
-  assert.match(source, /callbackURL: `\$\{clientEnv\.appUrl\}\/dashboard`/);
+  assert.match(
+    source,
+    /callbackURL: `\$\{clientEnv\.appUrl\}\$\{socialCallbackPath\(nextPath\)\}`/,
+  );
+  assert.match(source, /nextPath\?: string \| null/);
 });
 
 test("Only genuine invalid sessions sign out; hydration stays hydrated", async () => {
@@ -558,10 +562,11 @@ test("Login rejects mismatched dashboard role targets", async () => {
     new URL("../src/components/auth/login-form.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(source, /canUseNext/);
+  assert.match(source, /sanitizeNextPath\(searchParams\.get\("next"\)\)/);
+  assert.match(source, /resolvePostAuthPath\(\{/);
   assert.match(source, /attempt < 2/);
-  assert.match(source, /requestedRole === sessionRole/);
   assert.match(source, /router\.replace\(destinationUrl\)/);
+  assert.match(source, /router\.replace\(\s*resolvePostAuthPath\(/);
 });
 
 test("Session hydration and cookie persistence do not depend on JWT synchronization", async () => {

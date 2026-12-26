@@ -11,6 +11,7 @@ import {
   ApiError,
   caterproApi,
   type BookingRecord,
+  type PaymentGatewayRecord,
   type TransactionRecord,
 } from "@/lib/caterpro-api";
 import { PackagesBrowser } from "@/components/packages-browser";
@@ -28,6 +29,30 @@ const currency = new Intl.NumberFormat("en-BD", {
   currency: "BDT",
   maximumFractionDigits: 0,
 });
+
+type CheckoutGateway = "stripe" | "sslcommerz";
+
+function toCheckoutGateway(method: string): CheckoutGateway | null {
+  if (method === "Stripe") return "stripe";
+  if (method === "SSLCommerz") return "sslcommerz";
+  return null;
+}
+
+function pickDefaultGateway(
+  gateways: PaymentGatewayRecord[],
+  current: CheckoutGateway | null,
+): CheckoutGateway | null {
+  if (current) {
+    const stillAvailable = gateways.some(
+      (gateway) => gateway.available && toCheckoutGateway(gateway.method) === current,
+    );
+    if (stillAvailable) return current;
+  }
+  for (const gateway of gateways) {
+    if (gateway.available) return toCheckoutGateway(gateway.method);
+  }
+  return null;
+}
 
 export function CustomerDashboardView({ section, detailId }: { section: string; detailId?: string }) {
   if (section === "packages") {
@@ -225,6 +250,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
   const paymentVerificationStarted = useRef(false);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [gateways, setGateways] = useState<PaymentGatewayRecord[]>([]);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
   const [reviewBookingId, setReviewBookingId] = useState<string | null>(null);
   const [rating, setRating] = useState("5");
@@ -232,15 +258,20 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bookingDetail, setBookingDetail] = useState<BookingRecord | null>(null);
+  const [paymentGateway, setPaymentGateway] = useState<CheckoutGateway | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [bData, tData] = await Promise.all([
+      const [bData, tData, gData] = await Promise.all([
         caterproApi.getBookings(),
         caterproApi.getTransactions().catch(() => []),
+        caterproApi.getPaymentGateways().catch(() => []),
       ]);
       setBookings(Array.isArray(bData) ? bData : []);
       setTransactions(Array.isArray(tData) ? tData : []);
+      const gatewayList = Array.isArray(gData) ? gData : [];
+      setGateways(gatewayList);
+      setPaymentGateway((current) => pickDefaultGateway(gatewayList, current));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not load bookings.");
     } finally {
@@ -290,26 +321,64 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
   useEffect(() => {
     if (paymentVerificationStarted.current) return;
     const payment = searchParams.get("payment");
+    if (!payment) return;
     const transactionId = searchParams.get("tran_id");
-    if (payment !== "success" || !transactionId) return;
+    const valId = searchParams.get("val_id") || searchParams.get("session_id") || undefined;
 
     paymentVerificationStarted.current = true;
+
+    const clearPaymentParams = () => {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      for (const key of [
+        "payment",
+        "tran_id",
+        "val_id",
+        "session_id",
+        "bookingId",
+        "gateway",
+        "status",
+      ]) {
+        nextParams.delete(key);
+      }
+      const nextUrl = nextParams.toString() ? `${pathname}?${nextParams.toString()}` : pathname;
+      router.replace(nextUrl, { scroll: false });
+    };
+
     void (async () => {
-      const loadingToast = toast.loading("Verifying your payment...");
       try {
-        await caterproApi.verifyPayment(transactionId);
-        toast.success("Payment verified successfully.", { id: loadingToast });
-        await loadData();
-      } catch (err) {
-        const message = err instanceof ApiError ? err.message : "Payment verification failed.";
-        toast.error(message, { id: loadingToast });
+        if (payment === "success") {
+          if (!transactionId) {
+            toast.error("Payment returned without a transaction reference. If you were charged, contact support.");
+            return;
+          }
+          const loadingToast = toast.loading("Verifying your payment...");
+          try {
+            const result = await caterproApi.verifyPayment(transactionId, valId);
+            toast.success(
+              `Payment of ${currency.format(result.transaction.amount)} verified successfully.`,
+              { id: loadingToast },
+            );
+          } catch (err) {
+            const message = err instanceof ApiError ? err.message : "Payment verification failed.";
+            toast.error(message, { id: loadingToast });
+          }
+          await loadData();
+          return;
+        }
+
+        if (payment === "failure") {
+          toast.error("Payment failed. No payment was marked as paid. You can try again from your booking.");
+          await loadData();
+          return;
+        }
+
+        if (payment === "cancel") {
+          toast("Payment was cancelled. No payment was marked as paid.");
+          await loadData();
+          return;
+        }
       } finally {
-        const nextParams = new URLSearchParams(searchParams.toString());
-        nextParams.delete("payment");
-        nextParams.delete("tran_id");
-        nextParams.delete("val_id");
-        const nextUrl = nextParams.toString() ? `${pathname}?${nextParams.toString()}` : pathname;
-        router.replace(nextUrl);
+        clearPaymentParams();
       }
     })();
   }, [loadData, pathname, router, searchParams]);
@@ -328,27 +397,24 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
     }
   }
 
-  const [paymentGateway, setPaymentGateway] = useState<"stripe" | "sslcommerz">("sslcommerz");
-
   async function handlePay(id: string) {
+    if (!paymentGateway) {
+      toast.error("No online payment method is currently available. Please try again later.");
+      return;
+    }
     setBusyId(id);
     try {
       const res = await caterproApi.initiatePayment(id, paymentGateway);
-      if (res.gatewayUrl) {
-        window.location.href = res.gatewayUrl;
-      } else {
-        toast.success(`Payment initiated (${res.transactionId}).`);
-        await loadData();
+      if (res.gatewayUrl && /^https?:\/\//i.test(res.gatewayUrl)) {
+        window.location.assign(res.gatewayUrl);
+        return;
       }
+      toast.error("The payment gateway did not return a checkout link. Please try again.");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Payment initiation failed.");
     } finally {
       setBusyId(null);
     }
-  }
-
-  function paymentGatewayToggle(gateway: "stripe" | "sslcommerz") {
-    setPaymentGateway(gateway);
   }
 
   async function handleReviewSubmit(e: React.FormEvent) {
@@ -392,6 +458,10 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
       bookingDetail.status === "Completed" &&
       bookingDetail.paymentStatus !== "Paid" &&
       bookingDetail.paymentStatus !== "Refunded";
+    const availableGateways = gateways.filter(
+      (gateway) => gateway.available && toCheckoutGateway(gateway.method) !== null,
+    );
+    const canStartPayment = canPay && availableGateways.length > 0 && paymentGateway !== null;
     return (
       <div className="space-y-6">
         <div>
@@ -413,17 +483,17 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
             <div><dt className="text-xs text-ink-500">Event date</dt><dd className="mt-1 text-sm font-medium text-ink-900">{new Date(bookingDetail.eventDate).toLocaleDateString()}</dd></div>
             <div><dt className="text-xs text-ink-500">Event location</dt><dd className="mt-1 text-sm font-medium text-ink-900">{bookingDetail.eventLocation}</dd></div>
             <div><dt className="text-xs text-ink-500">Guest count</dt><dd className="mt-1 text-sm font-medium text-ink-900">{bookingDetail.guestCount}</dd></div>
-            <div><dt className="text-xs text-ink-500">Package price</dt><dd className="mt-1 text-sm font-medium text-ink-900">{currency.format(bookingDetail.packagePricePerPerson)} / person</dd></div>
+            <div><dt className="text-xs text-ink-500">Package price</dt><dd className="mt-1 text-sm font-medium text-ink-900">{currency.format(bookingDetail.pricePerPerson)} / person</dd></div>
             <div><dt className="text-xs text-ink-500">Total amount</dt><dd className="mt-1 text-sm font-bold text-brand-700">{currency.format(bookingDetail.totalAmount)}</dd></div>
           </dl>
           {bookingDetail.specialRequirements ? (
             <p className="mt-5 rounded-xl bg-ink-50 p-4 text-sm text-ink-700"><strong>Special requirements:</strong> {bookingDetail.specialRequirements}</p>
           ) : null}
-          {bookingDetail.menuSnapshot?.length ? (
+          {bookingDetail.menuItems?.length ? (
             <div className="mt-6">
               <h3 className="text-sm font-semibold text-ink-950">Included menu</h3>
               <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                {bookingDetail.menuSnapshot.map((item, index) => (
+                {bookingDetail.menuItems.map((item, index) => (
                   <li key={`${item.name}-${index}`} className="rounded-xl border border-ink-100 p-3 text-sm text-ink-700">
                     <span className="font-medium text-ink-950">{item.name}</span>
                     {item.category ? ` · ${item.category}` : ""}
@@ -432,36 +502,48 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
               </ul>
             </div>
           ) : null}
-          <div className="mt-6 flex flex-wrap gap-2">
+          <div className="mt-6 flex flex-wrap items-center gap-2">
             {canCancel ? (
               <Button size="sm" variant="ghost" disabled={busyId === bookingDetail.id} onClick={() => handleCancel(bookingDetail.id)}>Cancel booking</Button>
             ) : null}
             {canPay ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busyId === bookingDetail.id}
-                >
-                  {paymentGateway === "sslcommerz" ? "SSLCommerz" : "Stripe"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busyId === bookingDetail.id}
-                  onClick={() => paymentGatewayToggle("sslcommerz")}
-                >
-                  SSL
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={busyId === bookingDetail.id}
-                  onClick={() => paymentGatewayToggle("stripe")}
-                >
-                  Stripe
-                </Button>
-              </>
+              availableGateways.length > 0 && paymentGateway !== null ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {availableGateways.length > 1 ? (
+                    availableGateways.map((gateway) => {
+                      const key = toCheckoutGateway(gateway.method);
+                      if (!key) return null;
+                      return (
+                        <Button
+                          key={gateway.method}
+                          size="sm"
+                          variant={paymentGateway === key ? "primary" : "secondary"}
+                          disabled={busyId === bookingDetail.id}
+                          onClick={() => setPaymentGateway(key)}
+                        >
+                          {gateway.name}
+                        </Button>
+                      );
+                    })
+                  ) : (
+                    <span className="text-xs font-medium text-ink-600">
+                      Pay via {availableGateways[0].name}
+                    </span>
+                  )}
+                  <Button
+                    size="sm"
+                    disabled={busyId === bookingDetail.id || !canStartPayment}
+                    onClick={() => handlePay(bookingDetail.id)}
+                  >
+                    <CreditCard className="h-4 w-4" aria-hidden="true" />
+                    Pay {currency.format(bookingDetail.totalAmount)}
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-ink-500">
+                  Online payment is not available right now because no payment gateway is configured.
+                </p>
+              )
             ) : null}
           </div>
         </Card>
@@ -510,7 +592,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
                       {b.eventType} · {new Date(b.eventDate).toLocaleDateString()} · {b.eventLocation} · {b.guestCount} guests
                     </p>
                     <p className="mt-2 text-sm font-semibold text-brand-700">
-                      Total: {currency.format(b.totalAmount)} ({currency.format(b.packagePricePerPerson)}/person)
+                      Total: {currency.format(b.totalAmount)} ({currency.format(b.pricePerPerson)}/person)
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -524,7 +606,16 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
                       </Button>
                     ) : null}
                     {canPay ? (
-                      <Button size="sm" disabled={busyId === b.id} onClick={() => handlePay(b.id)}>
+                      <Button
+                        size="sm"
+                        disabled={busyId === b.id || !paymentGateway || gateways.every((gateway) => !gateway.available)}
+                        onClick={() => handlePay(b.id)}
+                        title={
+                          paymentGateway
+                            ? undefined
+                            : "No online payment method is currently available."
+                        }
+                      >
                         <CreditCard className="mr-1 h-4 w-4" aria-hidden="true" />
                         Pay Full Amount
                       </Button>
@@ -542,11 +633,11 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
                   <div className="mt-4 border-t border-ink-100 pt-4 text-xs text-ink-600 space-y-2">
                     {b.specialRequirements ? <p><strong>Special requirements:</strong> {b.specialRequirements}</p> : null}
                     {b.rejectionReason ? <p className="text-red-600"><strong>Rejection reason:</strong> {b.rejectionReason}</p> : null}
-                    {b.menuSnapshot?.length ? (
+                    {b.menuItems?.length ? (
                       <div>
                         <p className="font-semibold text-ink-800">Included menu snapshot:</p>
                         <ul className="mt-1 list-disc pl-5">
-                          {b.menuSnapshot.map((m, idx) => (
+                          {b.menuItems.map((m, idx) => (
                             <li key={idx}>{m.name} ({m.category})</li>
                           ))}
                         </ul>
@@ -600,7 +691,7 @@ function CustomerBookingsSection({ detailId }: { detailId?: string }) {
               <div key={tx.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 p-3 text-xs">
                 <div>
                   <p className="font-semibold text-ink-950">{tx.transactionId}</p>
-                  <p className="text-ink-500">{new Date(tx.createdAt).toLocaleString()} · {tx.method}</p>
+                  <p className="text-ink-500">{new Date(tx.createdAt).toLocaleString()} · {tx.paymentMethod}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-ink-900">{currency.format(tx.amount)}</span>

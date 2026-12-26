@@ -1,8 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { collectPaymentReturnParams } from "@/lib/payment-return";
 
-function redirectToBookings(request: NextRequest) {
+function redirectToBookings(request: NextRequest, formData?: FormData | null) {
   const target = request.nextUrl.clone();
   target.pathname = "/dashboard/customer/bookings";
+  // Keep only the known payment callback fields so the dashboard can verify or
+  // report the outcome, then remove them from the browser URL.
+  target.search = collectPaymentReturnParams(request.nextUrl.searchParams, formData).toString();
   // 303 makes a gateway POST follow with GET, so the dashboard page is rendered.
   return NextResponse.redirect(target, 303);
 }
@@ -12,9 +16,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  // SSLCommerz posts form fields; they are not needed for the redirect because
-  // the callback query already carries payment status and tran_id. Finalization
-  // is performed by the Express IPN handler, not by this browser redirect.
-  await request.formData().catch(() => null);
-  return redirectToBookings(request);
+  // SSLCommerz posts form fields containing tran_id/val_id; merge them with the
+  // query parameters from the callback URL before redirecting to the dashboard.
+  const formData = await request.formData().catch(() => null);
+  return redirectToBookings(request, formData);
 }

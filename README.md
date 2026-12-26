@@ -9,18 +9,19 @@ TBD after deployment
 ## Key Features
 - Email/password sign-in and optional Google and GitHub OAuth through BetterAuth with the MongoDB adapter. Configure each OAuth provider's client ID and secret to enable it; leave its credentials unset to disable that provider.
 - Forgot-password and reset-password flows use BetterAuth verification tokens, expire after one hour, and revoke sessions after a successful reset.
-- Password reset email delivery uses Resend with `RESEND_API_KEY` and `EMAIL_FROM`; leave both unset only for local development where mail delivery is intentionally unavailable.
+- Password reset email delivery uses Brevo with `BREVO_API_KEY`, `EMAIL_FROM`, and optional `EMAIL_FROM_NAME`; leave the API key and sender unset only for local development where mail delivery is intentionally unavailable.
 
 ## Password Reset Configuration
 
-Password reset emails use Resend. Configure these variables in the Vercel project:
+Password reset emails use Brevo. Configure these variables in the Vercel project:
 
-- `RESEND_API_KEY`: a Resend API key.
-- `EMAIL_FROM`: a verified Resend sender, for example `CaterPro <noreply@your-verified-domain.example>`.
+- `BREVO_API_KEY`: a Brevo API key.
+- `EMAIL_FROM`: a verified Brevo sender, for example `noreply@your-verified-domain.example`.
+- `EMAIL_FROM_NAME` (optional): the sender display name.
 - Keep `BETTER_AUTH_URL` set to the public frontend origin.
 - Keep `NEXT_PUBLIC_APP_URL` set to the public frontend origin.
 
-Resend requires domain verification before production mail can be sent from a custom sender. Without `RESEND_API_KEY` or `EMAIL_FROM`, BetterAuth returns a delivery failure instead of claiming an email was sent.
+Brevo requires sender/domain verification before production mail can be sent from a custom sender. Without `BREVO_API_KEY` or `EMAIL_FROM`, BetterAuth returns a delivery failure instead of claiming an email was sent.
 - New users always receive the `customer` role; privileged roles cannot be self-assigned.
 - JWT access-token helper that attaches `Authorization: Bearer <JWT>` to Express API requests.
 - Role-scoped dashboards: customer bookings/payments/reviews, manager catalogue and booking workflow, admin users/categories/contact inbox.
@@ -45,7 +46,7 @@ Resend requires domain verification before production mail can be sent from a cu
 Optional public display variables: `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_SOCIAL_FACEBOOK`, `NEXT_PUBLIC_SOCIAL_INSTAGRAM`, `NEXT_PUBLIC_SOCIAL_X`. Unset values hide the corresponding footer and contact-page items.
 
 ## Verification
-- `npm test`: 23 tests passed.
+- `npm test`: 51 tests passed.
 - `npm run typecheck`: passed.
 - `npm run lint`: passed.
 - `npm run build`: passed.

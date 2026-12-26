@@ -185,42 +185,15 @@ export async function sendPasswordResetEmail(
   }
 }
 
-function createAuth() {
-  const configuredBaseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || configuredBaseURL).replace(/\/$/, "");
-  const baseURL = appUrl;
-  if (process.env.NODE_ENV === "production" && !isLocalBuildEnvironment()) {
-    let parsedBase: URL;
-    try {
-      parsedBase = new URL(baseURL);
-    } catch {
-      throw new Error("Invalid production environment variable (must be an absolute URL): BETTER_AUTH_URL");
-    }
-    const host = parsedBase.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (
-      (parsedBase.protocol !== "http:" && parsedBase.protocol !== "https:") ||
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "0.0.0.0" ||
-      host === "::1"
-    ) {
-      throw new Error("Production environment variable BETTER_AUTH_URL must be a non-localhost http/https URL");
-    }
-  }
-  const issuer = baseURL;
-  const audience = baseURL;
-
-  const mongo = requireMongoDatabase();
-  const mongoClient = new MongoClient(mongo.uri, {
-    maxPoolSize: 10,
-    minPoolSize: 0,
-    maxIdleTimeMS: 60_000,
-    connectTimeoutMS: 10_000,
-    serverSelectionTimeoutMS: 30_000,
-    retryReads: true,
-    retryWrites: true,
-  });
-  const dbName = mongo.dbName;
+function createBetterAuthInstance(options: {
+  baseURL: string;
+  appUrl: string;
+  issuer: string;
+  audience: string;
+  mongoClient: MongoClient;
+  dbName: string;
+}) {
+  const { baseURL, appUrl, issuer, audience, mongoClient, dbName } = options;
 
   return betterAuth({
     baseURL,
@@ -331,14 +304,135 @@ function createAuth() {
   });
 }
 
-export type CaterProAuth = ReturnType<typeof createAuth>;
+export type CaterProAuth = ReturnType<typeof createBetterAuthInstance>;
 
-let cachedAuth: CaterProAuth | null = null;
+interface AuthResource {
+  instance: CaterProAuth;
+  close: () => Promise<void> | void;
+}
 
-/** Lazily creates the BetterAuth instance so builds do not require secrets. */
-export function getAuth(): CaterProAuth {
-  if (!cachedAuth) {
-    cachedAuth = createAuth();
+type AuthResourceFactory = () => Promise<AuthResource>;
+
+async function createDefaultAuthResource(): Promise<AuthResource> {
+  const configuredBaseURL = requireEnv("BETTER_AUTH_URL").replace(/\/$/, "");
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || configuredBaseURL).replace(/\/$/, "");
+  const baseURL = appUrl;
+  if (process.env.NODE_ENV === "production" && !isLocalBuildEnvironment()) {
+    let parsedBase: URL;
+    try {
+      parsedBase = new URL(baseURL);
+    } catch {
+      throw new Error("Invalid production environment variable (must be an absolute URL): BETTER_AUTH_URL");
+    }
+    const host = parsedBase.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (
+      (parsedBase.protocol !== "http:" && parsedBase.protocol !== "https:") ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host === "::1"
+    ) {
+      throw new Error("Production environment variable BETTER_AUTH_URL must be a non-localhost http/https URL");
+    }
   }
-  return cachedAuth;
+  const issuer = baseURL;
+  const audience = baseURL;
+
+  const mongo = requireMongoDatabase();
+  const mongoClient = new MongoClient(mongo.uri, {
+    maxPoolSize: 10,
+    minPoolSize: 0,
+    maxIdleTimeMS: 60_000,
+    connectTimeoutMS: 10_000,
+    serverSelectionTimeoutMS: 30_000,
+    retryReads: true,
+    retryWrites: true,
+  });
+
+  try {
+    await mongoClient.connect();
+    const instance = createBetterAuthInstance({
+      baseURL,
+      appUrl,
+      issuer,
+      audience,
+      mongoClient,
+      dbName: mongo.dbName,
+    });
+    return {
+      instance,
+      close: async () => {
+        await mongoClient.close();
+      },
+    };
+  } catch (error) {
+    await mongoClient.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Creates a single-flight BetterAuth lifecycle. Failed or closed instances are
+ * never cached, so the next caller retries with a fresh MongoDB connection.
+ */
+export function createAuthLifecycle(createResource: AuthResourceFactory) {
+  let cached: AuthResource | null = null;
+  let pending: Promise<AuthResource> | null = null;
+  let generation = 0;
+
+  async function getAuth(): Promise<CaterProAuth> {
+    if (cached) return cached.instance;
+    if (!pending) {
+      const startGeneration = generation;
+      const creation = (async () => {
+        try {
+          const resource = await createResource();
+          if (startGeneration !== generation) {
+            await resource.close();
+            throw new Error("Authentication initialization was cancelled because auth was closed.");
+          }
+          cached = resource;
+          return resource;
+        } finally {
+          if (startGeneration === generation) pending = null;
+        }
+      })();
+      pending = creation;
+    }
+    const resource = await pending;
+    return resource.instance;
+  }
+
+  async function close(): Promise<void> {
+    generation += 1;
+    const active = cached;
+    const inFlight = pending;
+    cached = null;
+    pending = null;
+
+    if (inFlight) {
+      try {
+        await inFlight;
+      } catch {
+        // A failed or cancelled initialization is already closed by its creator.
+      }
+    }
+    if (active) {
+      await active.close();
+    }
+  }
+
+  return { getAuth, close };
+}
+
+const defaultAuthLifecycle = createAuthLifecycle(createDefaultAuthResource);
+
+/** Lazily connects and creates the BetterAuth instance so builds do not require secrets. */
+export function getAuth(): Promise<CaterProAuth> {
+  return defaultAuthLifecycle.getAuth();
+}
+
+/** Closes the active BetterAuth MongoDB client; primarily for shutdown and tests. */
+export function closeAuth(): Promise<void> {
+  return defaultAuthLifecycle.close();
 }

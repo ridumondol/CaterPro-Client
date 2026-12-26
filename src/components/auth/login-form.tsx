@@ -7,6 +7,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient, safeSignOut } from "@/lib/auth-client";
 import { resolveDashboardPath } from "@/lib/dashboard";
+import { resolvePostAuthPath, sanitizeNextPath } from "@/lib/next-path";
 import { normalizeRole } from "@/lib/roles";
 import { loginSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
@@ -29,11 +30,7 @@ export function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
   const navigationStarted = useRef(false);
 
-  const requestedNext = searchParams.get("next");
-  const nextPath =
-    requestedNext?.startsWith("/") && !requestedNext.startsWith("//")
-      ? requestedNext
-      : null;
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
 
   useEffect(() => {
     if (isPending || !data?.session || navigationStarted.current) return;
@@ -50,13 +47,9 @@ export function LoginForm() {
     resolveDashboardPath(sessionRole).then((path) => {
       if (!active) return;
       navigationStarted.current = true;
-      if (nextPath?.startsWith("/dashboard/")) {
-        const requestedRole = normalizeRole(nextPath.split("/")[2]);
-        const destination = requestedRole === sessionRole ? nextPath : path;
-        router.replace(destination);
-        return;
-      }
-      router.replace(nextPath || path);
+      router.replace(
+        resolvePostAuthPath({ nextPath, role: sessionRole, dashboardPath: path }),
+      );
     });
     return () => {
       active = false;
@@ -109,10 +102,11 @@ export function LoginForm() {
         return;
       }
       const destination = await resolveDashboardPath(sessionRole);
-      const canUseNext =
-        !nextPath?.startsWith("/dashboard/") ||
-        normalizeRole(nextPath.split("/")[2]) === sessionRole;
-      const destinationUrl = canUseNext ? nextPath || destination : destination;
+      const destinationUrl = resolvePostAuthPath({
+        nextPath,
+        role: sessionRole,
+        dashboardPath: destination,
+      });
       toast.success("Welcome back to CaterPro.");
       navigationStarted.current = true;
       router.replace(destinationUrl);
@@ -189,8 +183,8 @@ export function LoginForm() {
       </div>
 
       <div className="space-y-3">
-        <GoogleAuthButton mode="login" />
-        <GitHubAuthButton mode="login" />
+        <GoogleAuthButton mode="login" nextPath={nextPath} />
+        <GitHubAuthButton mode="login" nextPath={nextPath} />
       </div>
 
       <p className="mt-8 text-center text-sm text-ink-600">

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { clientEnv } from "@/lib/env";
+import { socialCallbackPath } from "@/lib/next-path";
 import { Button } from "@/components/ui/button";
 
 interface SocialAuthButtonProps {
@@ -11,6 +12,7 @@ interface SocialAuthButtonProps {
   mode: "login" | "signup";
   label: string;
   icon: React.ReactNode;
+  nextPath?: string | null;
 }
 
 export function SocialAuthButton({
@@ -18,6 +20,7 @@ export function SocialAuthButton({
   mode,
   label,
   icon,
+  nextPath,
 }: SocialAuthButtonProps) {
   const [starting, setStarting] = useState(false);
 
@@ -28,7 +31,7 @@ export function SocialAuthButton({
       const result = await Promise.race([
         authClient.signIn.social({
           provider,
-          callbackURL: `${clientEnv.appUrl}/dashboard`,
+          callbackURL: `${clientEnv.appUrl}${socialCallbackPath(nextPath)}`,
         }),
         new Promise<never>((_, reject) =>
           window.setTimeout(() => reject(new Error("Social sign-in timed out")), 15_000),
@@ -71,9 +74,10 @@ export function SocialAuthButton({
 
 interface GoogleAuthButtonProps {
   mode: "login" | "signup";
+  nextPath?: string | null;
 }
 
-export function GoogleAuthButton({ mode }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({ mode, nextPath }: GoogleAuthButtonProps) {
   const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
@@ -98,6 +102,7 @@ export function GoogleAuthButton({ mode }: GoogleAuthButtonProps) {
       provider="google"
       mode={mode}
       label="Google"
+      nextPath={nextPath}
       icon={
         <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
           <path fill="#4285F4" d="M22.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.4-4.8 3.4-7.9Z" />

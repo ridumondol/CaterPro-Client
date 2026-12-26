@@ -146,7 +146,7 @@ test("Register form verifies signup and session before success UI or redirect", 
   const sessionCheck = source.indexOf("isAuthenticatedRegistrationSession(sessionResult, userId)");
   const verificationSucceeded = source.indexOf("setRegistrationVerificationFailed(false)");
   const successToast = source.indexOf("toast.success");
-  const redirect = source.indexOf("router.replace(dashboardPathForRole(\"customer\"))");
+  const redirect = source.indexOf("router.replace(", successToast);
 
   assert.ok(stateDeclaration >= 0);
   assert.ok(registrationStarted > stateDeclaration);
