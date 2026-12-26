@@ -1,55 +1,177 @@
-# CaterPro – Client
+# CaterPro — Client
 
-## Project Purpose
-CaterPro is a catering service management platform that connects customers with catering teams. This repository is the Next.js App Router + TypeScript + Tailwind CSS frontend: public catalogue, role-based dashboards, BetterAuth authentication, JWT-backed calls to the Express API, SSLCommerz checkout redirect, and the database-grounded CaterPro Assistant.
+<p align="center">
+  <strong>A modern catering service management platform</strong><br/>
+  Discover catering packages, request event bookings, track service progress, and manage payments.
+</p>
 
-## Live URL
-https://caterpro-client-amber.vercel.app/
+<p align="center">
+  <a href="https://caterpro-client-amber.vercel.app/">Live Website</a> ·
+  <a href="https://github.com/ridumondol/CaterPro-Client">Client Repository</a> ·
+  <a href="https://github.com/ridumondol/CaterPro-Server">Server Repository</a> ·
+  <a href="https://caterpro-server.onrender.com">Live API</a>
+</p>
+
+---
+
+## Overview
+
+**CaterPro** is a full-stack catering service management platform that connects customers with catering businesses. Customers can explore catering packages, review menus and pricing, submit event booking requests, follow booking progress, and pay after the catering service has been completed.
+
+The client application provides the public website and role-based dashboards for Customers, Catering Managers, and Administrators. It communicates with the CaterPro REST API for application data and protected operations.
+
+## Live Project
+
+| Resource | Link |
+|---|---|
+| Live Website | https://caterpro-client-amber.vercel.app/ |
+| Live API | https://caterpro-server.onrender.com |
+| Client GitHub | https://github.com/ridumondol/CaterPro-Client |
+| Server GitHub | https://github.com/ridumondol/CaterPro-Server |
 
 ## Key Features
-- Email/password sign-in and optional Google and GitHub OAuth through BetterAuth with the MongoDB adapter. Configure each OAuth provider's client ID and secret to enable it; leave its credentials unset to disable that provider.
-- Forgot-password and reset-password flows use BetterAuth verification tokens, expire after one hour, and revoke sessions after a successful reset.
-- Password reset email delivery uses Brevo with `BREVO_API_KEY`, `EMAIL_FROM`, and optional `EMAIL_FROM_NAME`; leave the API key and sender unset only for local development where mail delivery is intentionally unavailable.
 
-## Password Reset Configuration
+### Public Website
+- Responsive landing page with featured catering packages and service categories.
+- Browse and explore published catering packages.
+- Package details with pricing, minimum guest requirements, and included menu items.
+- About Us and Contact pages.
+- Responsive navigation and footer.
 
-Password reset emails use Brevo. Configure these variables in the Vercel project:
+### Authentication & Access
+- Email and password authentication powered by Better Auth.
+- Google authentication.
+- Persistent authenticated sessions.
+- Role-based access for Customers, Catering Managers, and Administrators.
+- Protected dashboard navigation and account actions.
 
-- `BREVO_API_KEY`: a Brevo API key.
-- `EMAIL_FROM`: a verified Brevo sender, for example `noreply@your-verified-domain.example`.
-- `EMAIL_FROM_NAME` (optional): the sender display name.
-- Keep `BETTER_AUTH_URL` set to the public frontend origin.
-- Keep `NEXT_PUBLIC_APP_URL` set to the public frontend origin.
+### Customer Dashboard
+- View booking summaries and recent activity.
+- Explore packages and submit booking requests.
+- View booking details, event information, and booking status.
+- Track event progress and cancel eligible pending requests.
+- Pay the full amount after the event is marked Completed.
+- View payment history and manage profile information.
 
-Brevo requires sender/domain verification before production mail can be sent from a custom sender. Without `BREVO_API_KEY` or `EMAIL_FROM`, BetterAuth returns a delivery failure instead of claiming an email was sent.
-- New users always receive the `customer` role; privileged roles cannot be self-assigned.
-- JWT access-token helper that attaches `Authorization: Bearer <JWT>` to Express API requests.
-- Role-scoped dashboards: customer bookings/payments/reviews, manager catalogue and booking workflow, admin users/categories/contact inbox.
-- SSLCommerz and Stripe checkout for confirmed active bookings, with server-side payment verification.
-- Public package browser, booking request form, testimonials shown only when data exists, and a public contact form.
-- Monthly revenue, booking-status and popular-package charts on the dashboards.
-- CaterPro Assistant answers grounded in published database packages.
-- Build-time production checks that require public, non-localhost values for the public app and API URLs.
-- Contact and social links are rendered only when their public variables are set.
+### Catering Manager Dashboard
+- Create, view, update, and manage catering packages.
+- Add and edit menu items within packages.
+- Review, accept, or reject booking requests.
+- Track confirmed events through Preparation, In Progress, and Completed.
+- View payment records and revenue information.
+- Manage business and personal profile details.
 
-## NPM Packages Used
-- Runtime: `next`, `react`, `react-dom`, `better-auth`, `mongodb`, `lucide-react`, `motion`, `recharts`, `sonner`, `react-hook-form`, `@hookform/resolvers`, `zod`, `clsx`, `tailwind-merge`, `class-variance-authority`
-- Development: `typescript`, `eslint`, `eslint-config-next`, `tailwindcss`, `@tailwindcss/turbopack`, `@types/node`, `@types/react`, `@types/react-dom`
+### Admin Dashboard
+- View platform statistics.
+- Manage customers and catering managers.
+- Manage catering packages and categories.
+- Monitor bookings and payment transactions.
+- Manage platform content and user access.
 
-## Local Setup
-1. Copy `.env.example` to `.env.local`.
-2. Set `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_API_URL` for public browser configuration.
-3. Set `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MONGODB_URI`, and `MONGODB_DB_NAME` in the Next.js server runtime only; never use the `NEXT_PUBLIC_` prefix for secrets or database settings.
-4. Configure Brevo's `BREVO_API_KEY`, `EMAIL_FROM`, and optional `EMAIL_FROM_NAME` in the Next.js server runtime.
-5. Google and GitHub sign-in additionally use `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`, respectively. Leave a provider's pair unset to disable it.
-6. Configure `BETTER_AUTH_JWKS_URL`, `BETTER_AUTH_ISSUER`, and `BETTER_AUTH_AUDIENCE` on the Express server to match the canonical `BETTER_AUTH_URL` origin. Auth routes are served under `/api/auth/*`, including the JWKS endpoint.
-7. Install dependencies with `npm install`, then start the development server with `npm run dev`.
-8. Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+### Payments & AI
+- Pay-after-service-completion payment workflow.
+- SSLCommerz payment integration.
+- CaterPro Assistant powered by an AI provider to help customers understand packages and make event-related choices.
 
-Optional public display variables: `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_CONTACT_PHONE`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_SOCIAL_FACEBOOK`, `NEXT_PUBLIC_SOCIAL_INSTAGRAM`, `NEXT_PUBLIC_SOCIAL_X`. Unset values hide the corresponding footer and contact-page items.
+> Features and access depend on the corresponding backend implementation and account role.
 
-## Verification
-- `npm test`
-- `npm run typecheck`: passed.
-- `npm run lint`: passed with no warnings.
-- `npm run build`: passed.
+## Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Framework | Next.js (App Router) |
+| UI | React, Tailwind CSS |
+| Language | TypeScript |
+| Authentication | Better Auth |
+| Forms & Validation | React Hook Form, Zod |
+| Charts | Recharts |
+| Animation | Motion |
+| Notifications | Sonner |
+| API Communication | REST API |
+
+## Getting Started
+
+### Prerequisites
+- Node.js (use the version supported by the project)
+- npm
+- Access to the CaterPro Server API
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/ridumondol/CaterPro-Client.git
+cd CaterPro-Client
+```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure environment variables
+
+Create a `.env.local` file in the project root and add the client-side configuration required by the application.
+
+Use the exact variable names documented in the repository's environment example and source code. Configure the API base URL to point to the deployed API:
+
+`https://caterpro-server.onrender.com`
+
+For local backend development, use the local API URL configured by your server. Do not add a new environment variable name unless the application code reads it.
+
+**Important:** Never put private API keys, database credentials, payment secrets, email credentials, or authentication secrets in `NEXT_PUBLIC_` variables. Next.js exposes those variables to the browser.
+
+### 4. Run the development server
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000 in your browser.
+
+### 5. Create a production build
+
+```bash
+npm run build
+npm run start
+```
+
+Check `package.json` for the exact scripts supported by the current project version.
+
+## Environment & Security
+
+- Keep local environment files out of Git.
+- Configure production environment variables in the hosting provider.
+- Only public configuration values should be exposed to the browser.
+- Authentication, authorization, price calculation, and payment verification must be enforced by the backend.
+- Do not trust client-submitted booking totals or payment status.
+
+## Related Project
+
+The client works with the CaterPro backend:
+
+- **Server repository:** https://github.com/ridumondol/CaterPro-Server
+- **Live API:** https://caterpro-server.onrender.com
+
+## Deployment
+
+The client is deployed on **Vercel**.
+
+Live URL: https://caterpro-client-amber.vercel.app/
+
+For a new deployment:
+1. Import the client repository into Vercel.
+2. Configure the required environment variables.
+3. Set the production API base URL to the deployed CaterPro API.
+4. Deploy and verify the public pages, authentication, protected dashboards, and API-dependent features.
+
+## Author
+
+**Ridoy Mondol**
+
+- GitHub: https://github.com/ridumondol
+
+---
+
+<p align="center">Built with care for better catering and event management.</p>
+
