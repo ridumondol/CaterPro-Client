@@ -72,6 +72,72 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+const APPROVED_BREVO_ERROR_CODES: ReadonlySet<string> = new Set(["unauthorized"]);
+
+type BrevoErrorCategory =
+  | "invalid_api_key"
+  | "unauthorized_ip"
+  | "unknown_unauthorized";
+
+type BrevoErrorDiagnostic = {
+  event: "brevo-password-reset-error";
+  status: number;
+  code: string;
+  category: BrevoErrorCategory;
+};
+
+function classifyBrevoUnauthorizedMessage(message: string): BrevoErrorCategory {
+  const normalized = message.replace(/\s+/g, " ").trim();
+
+  const mentionsIp = /\b(?:ips?(?:\s+address(?:es)?)?|source\s+ip|client\s+ip)\b/i.test(normalized);
+  const hasUnauthorizedIpWording = /\b(?:not\s+authori[sz]ed|unauthori[sz]ed|unrecogni[sz]ed|not\s+recogni[sz]ed|not\s+verified|unverified|blocked|not\s+allowed|not\s+allowlisted|not\s+whitelisted|allowlist|whitelist)\b/i.test(normalized);
+  if (mentionsIp && hasUnauthorizedIpWording) {
+    return "unauthorized_ip";
+  }
+
+  const mentionsApiKey = /\b(?:api[\s_-]*)?key\b/i.test(normalized);
+  const hasInvalidKeyWording = /\b(?:not\s+found|invalid|unknown|revoked|disabled|blocked|suspended|expired|not\s+valid|unverified|not\s+verified|missing|not\s+authori[sz]ed|unauthori[sz]ed)\b/i.test(normalized);
+  if (mentionsApiKey && hasInvalidKeyWording) {
+    return "invalid_api_key";
+  }
+
+  return "unknown_unauthorized";
+}
+
+async function readBrevoErrorDiagnostic(response: Response): Promise<BrevoErrorDiagnostic> {
+  const base = {
+    event: "brevo-password-reset-error" as const,
+    status: response.status,
+  };
+
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    return { ...base, code: "unknown", category: "unknown_unauthorized" };
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ...base, code: "unknown", category: "unknown_unauthorized" };
+  }
+
+  const error = body as Record<string, unknown>;
+  const approvedCode =
+    typeof error.code === "string" && APPROVED_BREVO_ERROR_CODES.has(error.code)
+      ? error.code
+      : "unknown";
+
+  if (typeof error.code !== "string" || typeof error.message !== "string") {
+    return { ...base, code: approvedCode, category: "unknown_unauthorized" };
+  }
+
+  return {
+    ...base,
+    code: approvedCode,
+    category: classifyBrevoUnauthorizedMessage(error.message),
+  };
+}
+
 export async function sendPasswordResetEmail(
   data: {
     user: { name?: string; email: string };
@@ -113,7 +179,8 @@ export async function sendPasswordResetEmail(
   });
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => "Unknown error");
+    const diagnostic = await readBrevoErrorDiagnostic(response);
+    console.error(JSON.stringify(diagnostic));
     throw new Error(`Password reset email could not be delivered: ${response.status}`);
   }
 }

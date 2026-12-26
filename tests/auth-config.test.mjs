@@ -234,6 +234,221 @@ test("Password reset email delivery rejects missing configuration and uses Brevo
   else process.env.EMAIL_FROM = previousFrom;
 });
 
+async function capturePasswordResetBrevoFailure(createResponse) {
+  const previousKey = process.env.BREVO_API_KEY;
+  const previousFrom = process.env.EMAIL_FROM;
+  const previousFetch = globalThis.fetch;
+  const previousConsoleError = console.error;
+  const logged = [];
+  const resetUrl = "https://client.example/reset-password?token=hidden-reset-token";
+
+  process.env.BREVO_API_KEY = "xkeysib-test-secret-key-0123456789abcdef";
+  process.env.EMAIL_FROM = "CaterPro <noreply@example.com>";
+  console.error = (...args) => {
+    logged.push(args);
+  };
+
+  try {
+    globalThis.fetch = async () => createResponse();
+    let thrown;
+    try {
+      await sendPasswordResetEmail({
+        user: { name: "Test Member", email: "member@caterpro.com" },
+        url: resetUrl,
+        token: "hidden-reset-token",
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    return { thrown, logged };
+  } finally {
+    globalThis.fetch = previousFetch;
+    console.error = previousConsoleError;
+    if (previousKey === undefined) delete process.env.BREVO_API_KEY;
+    else process.env.BREVO_API_KEY = previousKey;
+    if (previousFrom === undefined) delete process.env.EMAIL_FROM;
+    else process.env.EMAIL_FROM = previousFrom;
+  }
+}
+
+function assertSafeBrevoDiagnostic(logged, expected, forbiddenValues) {
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].length, 1);
+  assert.equal(typeof logged[0][0], "string");
+  const serialized = logged[0][0];
+  const diagnostic = JSON.parse(serialized);
+  assert.deepEqual(Object.keys(diagnostic).sort(), ["category", "code", "event", "status"]);
+  assert.deepEqual(diagnostic, expected);
+  for (const sensitiveValue of forbiddenValues) {
+    assert.equal(
+      serialized.includes(sensitiveValue),
+      false,
+      `Brevo diagnostic leaked sensitive value: ${sensitiveValue}`,
+    );
+  }
+}
+
+test("Password reset Brevo classifier logs fixed categories without raw message details", async () => {
+  const resetUrl = "https://client.example/reset-password?token=hidden-reset-token";
+  const brevoApiKey = "xkeysib-test-secret-key-0123456789abcdef";
+  const cases = [
+    {
+      name: "invalid API key",
+      body: {
+        code: "unauthorized",
+        message: `Key not found for member@caterpro.com using ${resetUrl} token=hidden-reset-token password=hunter2 ${brevoApiKey}`,
+        extra: "raw-extra-field-must-not-log",
+      },
+      category: "invalid_api_key",
+      forbidden: [
+        "Key not found",
+        "member@caterpro.com",
+        resetUrl,
+        "hidden-reset-token",
+        "hunter2",
+        brevoApiKey,
+        "raw-extra-field-must-not-log",
+      ],
+    },
+    {
+      name: "unauthorized IP taking precedence over API-key wording",
+      body: {
+        code: "unauthorized",
+        message: `API key not found from unauthorized IP address 203.0.113.42 for member@caterpro.com using ${resetUrl} token=hidden-reset-token`,
+      },
+      category: "unauthorized_ip",
+      forbidden: [
+        "API key not found",
+        "203.0.113.42",
+        "member@caterpro.com",
+        resetUrl,
+        "hidden-reset-token",
+      ],
+    },
+    {
+      name: "unknown unauthorized message",
+      body: {
+        code: "unauthorized",
+        message: `Unclassified provider detail for member@caterpro.com using ${resetUrl} token=hidden-reset-token secret=top-secret-value`,
+        extra: "unexpected-extra-secret",
+      },
+      category: "unknown_unauthorized",
+      forbidden: [
+        "Unclassified provider detail",
+        "member@caterpro.com",
+        resetUrl,
+        "hidden-reset-token",
+        "top-secret-value",
+        "unexpected-extra-secret",
+      ],
+    },
+  ];
+
+  for (const testCase of cases) {
+    const { thrown, logged } = await capturePasswordResetBrevoFailure(
+      () => new Response(JSON.stringify(testCase.body), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    assert.equal(thrown?.message, "Password reset email could not be delivered: 401");
+    assertSafeBrevoDiagnostic(
+      logged,
+      {
+        event: "brevo-password-reset-error",
+        status: 401,
+        code: "unauthorized",
+        category: testCase.category,
+      },
+      testCase.forbidden,
+    );
+  }
+});
+
+test("Password reset Brevo classifier handles malformed, non-string, and unapproved fields safely", async () => {
+  const resetUrl = "https://client.example/reset-password?token=hidden-reset-token";
+  const brevoApiKey = "xkeysib-test-secret-key-0123456789abcdef";
+  const baseDiagnostic = {
+    event: "brevo-password-reset-error",
+    status: 401,
+  };
+  const cases = [
+    {
+      name: "malformed JSON",
+      rawBody: `{"code":"unauthorized","message":"Key not found member@caterpro.com ${resetUrl} token=hidden-reset-token ${brevoApiKey}`,
+      expected: { ...baseDiagnostic, code: "unknown", category: "unknown_unauthorized" },
+      forbidden: [
+        "Key not found",
+        "member@caterpro.com",
+        resetUrl,
+        "hidden-reset-token",
+        brevoApiKey,
+      ],
+    },
+    {
+      name: "non-object JSON",
+      rawBody: '"unexpected-json-string-secret member@caterpro.com"',
+      expected: { ...baseDiagnostic, code: "unknown", category: "unknown_unauthorized" },
+      forbidden: ["unexpected-json-string-secret", "member@caterpro.com"],
+    },
+    {
+      name: "null JSON",
+      rawBody: "null",
+      expected: { ...baseDiagnostic, code: "unknown", category: "unknown_unauthorized" },
+      forbidden: ["null"],
+    },
+    {
+      name: "non-string code",
+      rawBody: JSON.stringify({
+        code: 401,
+        message: "Key not found for member@caterpro.com token=hidden-reset-token",
+      }),
+      expected: { ...baseDiagnostic, code: "unknown", category: "unknown_unauthorized" },
+      forbidden: ["Key not found", "member@caterpro.com", "hidden-reset-token"],
+    },
+    {
+      name: "non-string message",
+      rawBody: JSON.stringify({
+        code: "unauthorized",
+        message: { token: "message-object-secret" },
+      }),
+      expected: { ...baseDiagnostic, code: "unauthorized", category: "unknown_unauthorized" },
+      forbidden: ["message-object-secret", "token"],
+    },
+    {
+      name: "unapproved code",
+      rawBody: JSON.stringify({
+        code: "invalid_parameter",
+        message: "Key not found for member@caterpro.com",
+      }),
+      expected: { ...baseDiagnostic, code: "unknown", category: "invalid_api_key" },
+      forbidden: ["invalid_parameter", "Key not found", "member@caterpro.com"],
+    },
+    {
+      name: "provider-looking secret as code",
+      rawBody: JSON.stringify({
+        code: "xkeysib-unapproved-code-secret",
+        message: "IP address 203.0.113.42 is not authorized",
+      }),
+      expected: { ...baseDiagnostic, code: "unknown", category: "unauthorized_ip" },
+      forbidden: ["xkeysib-unapproved-code-secret", "203.0.113.42", "IP address"],
+    },
+  ];
+
+  for (const testCase of cases) {
+    const { thrown, logged } = await capturePasswordResetBrevoFailure(
+      () => new Response(testCase.rawBody, {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    assert.equal(thrown?.message, "Password reset email could not be delivered: 401");
+    assertSafeBrevoDiagnostic(logged, testCase.expected, testCase.forbidden);
+  }
+});
+
 test("Email login has a timeout and refreshes the session role", async () => {
   const source = await readFile(
     new URL("../src/components/auth/login-form.tsx", import.meta.url),
