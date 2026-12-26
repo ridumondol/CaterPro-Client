@@ -169,7 +169,7 @@ export function PackageDetail({ id }: { id: string }) {
 
           <div className="rounded-2xl bg-sage-50 p-6 text-sm leading-7 text-sage-800">
             <p className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4" aria-hidden="true" /> Pay after service</p>
-            <p className="mt-2">You can submit a request without payment. Payment becomes available only after the catering team marks the event complete.</p>
+            <p className="mt-2">You can submit a request without payment. Payment becomes available after the catering team confirms your booking.</p>
           </div>
         </div>
       </div>

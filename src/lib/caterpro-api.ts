@@ -48,8 +48,11 @@ export interface BookingRecord {
   managerId: string;
   packageId: string;
   packageName: string;
+  packageImage?: string | null;
+  packageDescription?: string;
   packagePricePerPerson: number;
   pricePerPerson?: number;
+  minimumGuests?: number;
   menuSnapshot: MenuItem[];
   menuItems?: MenuItem[];
   managerSnapshot: {
@@ -73,10 +76,21 @@ export interface BookingRecord {
   status: "Pending" | "Confirmed" | "Preparation" | "In Progress" | "Completed" | "Rejected" | "Cancelled";
   paymentStatus: "Unpaid" | "Awaiting Payment" | "Pending" | "Paid" | "Failed" | "Refunded";
   awaitingPayment?: boolean;
+  transactionId?: string | null;
   rejectionReason: string | null;
   cancellationReason?: string | null;
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type PaymentMethod = "Stripe" | "SSLCommerz";
+
+export interface PaymentGatewayRecord {
+  method: PaymentMethod;
+  name: string;
+  available: boolean;
+  description: string;
 }
 
 function normalizeBookingRecord(raw: BookingRecord): BookingRecord {
@@ -95,6 +109,10 @@ function normalizeBookingRecord(raw: BookingRecord): BookingRecord {
 
   return {
     ...raw,
+    packageImage:
+      typeof raw.packageImage === "string" && raw.packageImage.trim()
+        ? raw.packageImage
+        : null,
     packagePricePerPerson: pricePerPerson,
     menuSnapshot,
     managerSnapshot,
@@ -261,8 +279,20 @@ export const caterproApi = {
   },
 
   async getBookings(query = ""): Promise<BookingRecord[]> {
-    const page = await this.getBookingsPage(query);
-    return page.items;
+    if (query) {
+      const page = await this.getBookingsPage(query);
+      return page.items;
+    }
+    const first = await this.getBookingsPage("limit=100&page=1");
+    const items = [...first.items];
+    let pageNumber = 1;
+    while (items.length < first.total && pageNumber < 50) {
+      pageNumber += 1;
+      const next = await this.getBookingsPage(`limit=100&page=${pageNumber}`);
+      if (next.items.length === 0) break;
+      items.push(...next.items);
+    }
+    return items;
   },
 
   async getBookingById(id: string): Promise<BookingRecord> {
@@ -324,7 +354,14 @@ export const caterproApi = {
   },
 
   // Payments
-  async initiatePayment(bookingId: string): Promise<{
+  async getPaymentGateways(): Promise<PaymentGatewayRecord[]> {
+    const data = await parseJson<{ items?: PaymentGatewayRecord[] }>(
+      await apiFetch("/payments/gateways"),
+    );
+    return Array.isArray(data.items) ? data.items : [];
+  },
+
+  async initiatePayment(bookingId: string, gateway?: PaymentMethod): Promise<{
     gatewayUrl: string;
     transaction: TransactionRecord;
     booking: BookingRecord;
@@ -337,7 +374,7 @@ export const caterproApi = {
       await apiFetch("/payments/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId }),
+        body: JSON.stringify(gateway ? { bookingId, gateway } : { bookingId }),
       }),
     );
     return {
@@ -366,9 +403,33 @@ export const caterproApi = {
     };
   },
 
-  async getTransactions(status?: string): Promise<TransactionPage> {
-    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-    return parseJson(await apiFetch(`/payments/transactions${qs}`));
+  async getTransactions(
+    query?: string | { status?: string; bookingId?: string; page?: number; limit?: number },
+  ): Promise<TransactionPage> {
+    const sp = new URLSearchParams();
+    if (typeof query === "string") {
+      if (query) sp.set("status", query);
+    } else if (query) {
+      if (query.status) sp.set("status", query.status);
+      if (query.bookingId) sp.set("bookingId", query.bookingId);
+      if (query.page) sp.set("page", String(query.page));
+      if (query.limit) sp.set("limit", String(query.limit));
+    }
+    const qs = sp.toString();
+    return parseJson(await apiFetch(`/payments/transactions${qs ? `?${qs}` : ""}`));
+  },
+
+  async getAllTransactions(): Promise<TransactionRecord[]> {
+    const first = await this.getTransactions({ page: 1, limit: 100 });
+    const items = [...first.items];
+    let pageNumber = 1;
+    while (items.length < first.total && pageNumber < 50) {
+      pageNumber += 1;
+      const next = await this.getTransactions({ page: pageNumber, limit: 100 });
+      if (next.items.length === 0) break;
+      items.push(...next.items);
+    }
+    return items;
   },
 
   // Reviews
