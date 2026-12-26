@@ -7,6 +7,11 @@ import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { dashboardPathForRole, normalizeRole } from "@/lib/roles";
+import {
+  getRegisteredUserId,
+  isAuthenticatedRegistrationSession,
+  REGISTRATION_NOT_VERIFIED_MESSAGE,
+} from "@/lib/registration";
 import { signupSchema } from "@/lib/validation";
 import { toFieldErrors, readableAuthError } from "@/lib/form-errors";
 import { GoogleAuthButton } from "@/components/google-auth-button";
@@ -34,11 +39,12 @@ export function RegisterForm() {
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [registrationVerificationFailed, setRegistrationVerificationFailed] = useState(false);
 
   useEffect(() => {
-    if (isPending || !data?.session) return;
+    if (isPending || !data?.session || registrationVerificationFailed) return;
     router.replace(dashboardPathForRole(normalizeRole(data.user.role) ?? "customer"));
-  }, [data?.session, data?.user?.role, isPending, router]);
+  }, [data?.session, data?.user?.role, isPending, registrationVerificationFailed, router]);
 
   function setField(name: FieldName, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -55,6 +61,7 @@ export function RegisterForm() {
     }
     setErrors({});
     setSubmitting(true);
+    setRegistrationVerificationFailed(true);
     try {
       const result = await Promise.race([
         authClient.signUp.email({
@@ -73,6 +80,30 @@ export function RegisterForm() {
         return;
       }
 
+      const userId = getRegisteredUserId(result);
+      if (!userId) {
+        setFormError(REGISTRATION_NOT_VERIFIED_MESSAGE);
+        return;
+      }
+
+      let sessionResult: unknown = null;
+      try {
+        sessionResult = await Promise.race([
+          authClient.getSession(),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error("Session verification timed out")), 10_000),
+          ),
+        ]);
+      } catch {
+        sessionResult = null;
+      }
+
+      if (!isAuthenticatedRegistrationSession(sessionResult, userId)) {
+        setFormError(REGISTRATION_NOT_VERIFIED_MESSAGE);
+        return;
+      }
+
+      setRegistrationVerificationFailed(false);
       toast.success("Your customer account is ready.");
       router.replace(dashboardPathForRole("customer"));
       router.refresh();
@@ -83,7 +114,7 @@ export function RegisterForm() {
     }
   }
 
-  if (isPending || data?.session) {
+  if (!registrationVerificationFailed && (isPending || data?.session)) {
     return <div className="flex min-h-64 items-center justify-center"><Spinner label="Checking your session" className="text-brand-700" /></div>;
   }
 

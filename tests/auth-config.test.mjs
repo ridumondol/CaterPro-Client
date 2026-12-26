@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { getSocialProviders, sendPasswordResetEmail } from "../src/lib/auth.ts";
-import { forgotPasswordSchema, resetPasswordSchema } from "../src/lib/validation.ts";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  signupSchema,
+} from "../src/lib/validation.ts";
 import { isLocalBuildEnvironment } from "../src/lib/env.ts";
 import { isLoopbackHost, validateMongoDestination } from "../src/lib/mongo-host.ts";
 
@@ -149,6 +154,61 @@ test("Forgot password accepts only a valid email", () => {
   );
 });
 
+test("Registration, login, and forgot password trim and lowercase email without stripping Gmail dots or plus aliases", () => {
+  const rawEmail = "  Ridu.English+Academy@Gmail.COM  ";
+  const normalizedEmail = "ridu.english+academy@gmail.com";
+
+  const login = loginSchema.safeParse({ email: rawEmail, password: "Cater123!" });
+  assert.equal(login.success, true);
+  assert.equal(login.success && login.data.email, normalizedEmail);
+
+  const forgot = forgotPasswordSchema.safeParse({ email: rawEmail });
+  assert.equal(forgot.success, true);
+  assert.equal(forgot.success && forgot.data.email, normalizedEmail);
+
+  const signup = signupSchema.safeParse({
+    name: "Test Customer",
+    email: rawEmail,
+    phone: "",
+    password: "Cater123!",
+    confirmPassword: "Cater123!",
+  });
+  assert.equal(signup.success, true);
+  assert.equal(signup.success && signup.data.email, normalizedEmail);
+
+  const trimmedEmail = forgotPasswordSchema.safeParse({ email: "  member@example.com  " });
+  assert.equal(trimmedEmail.success, true);
+  assert.equal(trimmedEmail.success && trimmedEmail.data.email, "member@example.com");
+
+  const invalidLogin = loginSchema.safeParse({ email: "  not-an-email  ", password: "x" });
+  const invalidForgot = forgotPasswordSchema.safeParse({ email: "  not-an-email  " });
+  const invalidSignup = signupSchema.safeParse({
+    name: "Test Customer",
+    email: "  not-an-email  ",
+    phone: "",
+    password: "Cater123!",
+    confirmPassword: "Cater123!",
+  });
+  for (const result of [invalidLogin, invalidForgot, invalidSignup]) {
+    assert.equal(result.success, false);
+    const emailIssue = result.success
+      ? null
+      : result.error.issues.find((issue) => issue.path[0] === "email");
+    assert.equal(emailIssue?.message, "Enter a valid email address.");
+  }
+});
+
+test("Auth forms send the normalized email returned by validation", async () => {
+  for (const formPath of [
+    "../src/components/auth/register-form.tsx",
+    "../src/components/auth/login-form.tsx",
+    "../src/components/auth/forgot-password-form.tsx",
+  ]) {
+    const source = await readFile(new URL(formPath, import.meta.url), "utf8");
+    assert.match(source, /email: parsed\.data\.email/);
+  }
+});
+
 test("Reset password enforces strength and confirmation", () => {
   assert.equal(
     resetPasswordSchema.safeParse({
@@ -223,6 +283,9 @@ test("Password reset email delivery rejects missing configuration and uses Brevo
   });
 
   assert.equal(request.url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers["api-key"], "test-brevo-key");
+  assert.equal(request.options.headers["Content-Type"], "application/json");
   const body = JSON.parse(request.options.body);
   assert.equal(body.to[0].email, "member@caterpro.com");
   assert.match(body.htmlContent, /Reset your password/);

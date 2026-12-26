@@ -1,12 +1,21 @@
 import { z } from "zod";
 
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+const emailSchema = z
+  .string()
+  .transform((value) => normalizeEmail(value))
+  .pipe(z.email("Enter a valid email address."));
+
 export const loginSchema = z.object({
-  email: z.email("Enter a valid email address."),
+  email: emailSchema,
   password: z.string().min(1, "Password is required."),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.email("Enter a valid email address."),
+  email: emailSchema,
 });
 
 export const resetPasswordSchema = z
@@ -31,7 +40,7 @@ export const signupSchema = z
       .trim()
       .min(2, "Name must be at least 2 characters.")
       .max(80, "Name must be 80 characters or fewer."),
-    email: z.email("Enter a valid email address."),
+    email: emailSchema,
     phone: z
       .string()
       .trim()
