@@ -1,38 +1,21 @@
-const PAYMENT_RETURN_KEYS = [
-  "payment",
-  "tran_id",
-  "val_id",
-  "session_id",
-  "bookingId",
-  "gateway",
-  "status",
-] as const;
+import { NextResponse, type NextRequest } from "next/server";
+import { collectPaymentReturnParams } from "./payment-return-params.ts";
 
-function cleanValue(value: unknown): string {
-  if (typeof value !== "string") return "";
-  return value.trim().slice(0, 2048);
-}
+export async function redirectPaymentCallback(
+  request: NextRequest,
+  outcome: "success" | "failure" | "cancel",
+): Promise<NextResponse> {
+  const formData =
+    request.method === "POST"
+      ? await request.formData().catch(() => null)
+      : null;
+  const params = collectPaymentReturnParams(request.nextUrl.searchParams, formData);
+  // The route determines the outcome; never let a callback-supplied field
+  // override it. Stripe's session_id remains available for server verification.
+  params.set("payment", outcome);
 
-/**
- * Collects the payment callback fields a browser may receive either in the
- * query string (GET/Stripe) or in an SSLCommerz form POST body. Form fields
- * take precedence because gateways append the authoritative tran_id/val_id
- * when redirecting the customer back.
- */
-export function collectPaymentReturnParams(
-  query: URLSearchParams,
-  formData?: FormData | null,
-): URLSearchParams {
-  const collected = new URLSearchParams();
-  for (const key of PAYMENT_RETURN_KEYS) {
-    const value = cleanValue(query.get(key));
-    if (value) collected.set(key, value);
-  }
-  if (formData) {
-    for (const key of PAYMENT_RETURN_KEYS) {
-      const value = cleanValue(formData.get(key));
-      if (value) collected.set(key, value);
-    }
-  }
-  return collected;
+  const target = request.nextUrl.clone();
+  target.pathname = "/dashboard/customer/bookings";
+  target.search = params.toString();
+  return NextResponse.redirect(target, 303);
 }

@@ -21,7 +21,7 @@ import {
   toPaginatedPayload,
   unwrapDataEnvelope,
 } from "../src/lib/api-contracts.ts";
-import { collectPaymentReturnParams } from "../src/lib/payment-return.ts";
+import { collectPaymentReturnParams } from "../src/lib/payment-return-params.ts";
 
 function source(relativePath) {
   return readFile(new URL(`../${relativePath}`, import.meta.url), "utf8");
@@ -187,17 +187,15 @@ test("F-02 client list consumers use normalized pagination instead of assuming a
 
   for (const methodCall of [
     "extractItemsFromPayload<CategoryRecord>",
-    "extractItemsFromPayload<ReviewRecord>",
-    "extractItemsFromPayload<CateringPackage>",
-    "extractItemsFromPayload<BookingRecord>",
-    "extractItemsFromPayload<PaymentGatewayRecord>",
-    "extractItemsFromPayload<TransactionRecord>",
-    "extractItemsFromPayload<AdminUserRecord>",
-    "extractItemsFromPayload<ContactMessageRecord>",
+    "unwrapPaginatedItems<ReviewRecord>",
+    "unwrapPaginatedItems<CateringPackage>",
+    "unwrapPaginatedPage<CateringPackage>",
+    "unwrapPaginatedPage<BookingRecord>",
+    "unwrapPaginatedItems<PaymentGatewayRecord>",
+    "unwrapPaginatedItems<ContactMessageRecord>",
   ]) {
     assert.ok(apiSource.includes(methodCall), `missing ${methodCall}`);
   }
-  assert.match(apiSource, /toPaginatedPayload<CateringPackage>/);
   assert.match(testimonialsSource, /extractItemsFromPayload<unknown>\(payload\)/);
 });
 
@@ -231,70 +229,90 @@ test("F-03 payment return parameter collection whitelists, trims, and prefers fo
     bookingId: "booking-1",
   });
 
+  assert.deepEqual(
+    Object.fromEntries(
+      collectPaymentReturnParams(
+        new URLSearchParams({ gateway: "stripe", session_id: "cs_test_session" }),
+      ),
+    ),
+    { session_id: "cs_test_session", gateway: "stripe" },
+  );
+
   const oversized = new URLSearchParams({ tran_id: "x".repeat(3000) });
   assert.equal(collectPaymentReturnParams(oversized).get("tran_id").length, 2048);
 });
 
 test("F-03 client return route redirects GET and POST callbacks to bookings and dashboard verifies once", async () => {
   const routeSource = await source("src/app/api/payments/return/route.ts");
-  const dashboardSource = await source("src/components/dashboard/customer-dashboard.tsx");
+  const bookingsSource = await source("src/components/dashboard/customer-bookings.tsx");
+  const redirectSource = await source("src/lib/payment-return.ts");
+  const successRouteSource = await source("src/app/payments/success/route.ts");
+  const failureRouteSource = await source("src/app/payments/failure/route.ts");
+  const cancelRouteSource = await source("src/app/payments/cancel/route.ts");
 
   assert.match(routeSource, /export async function GET\(request: NextRequest\)/);
   assert.match(routeSource, /export async function POST\(request: NextRequest\)/);
+  assert.match(routeSource, /payment-return-params/);
   assert.match(routeSource, /await request\.formData\(\)\.catch\(\(\) => null\)/);
   assert.match(routeSource, /collectPaymentReturnParams\(request\.nextUrl\.searchParams, formData\)/);
   assert.match(routeSource, /target\.pathname = "\/dashboard\/customer\/bookings"/);
   assert.match(routeSource, /NextResponse\.redirect\(target, 303\)/);
+  assert.match(redirectSource, /collectPaymentReturnParams\(request\.nextUrl\.searchParams, formData\)/);
+  assert.match(redirectSource, /params\.set\("payment", outcome\)/);
+  for (const callbackRoute of [successRouteSource, failureRouteSource, cancelRouteSource]) {
+    assert.match(callbackRoute, /redirectPaymentCallback\(request,/);
+  }
 
-  assert.match(dashboardSource, /searchParams\.get\("payment"\)/);
-  assert.match(dashboardSource, /searchParams\.get\("tran_id"\)/);
-  assert.match(dashboardSource, /searchParams\.get\("val_id"\) \|\| searchParams\.get\("session_id"\)/);
-  assert.match(dashboardSource, /caterproApi\.verifyPayment\(transactionId, valId\)/);
-  assert.match(dashboardSource, /payment === "failure"/);
-  assert.match(dashboardSource, /payment === "cancel"/);
+  assert.match(bookingsSource, /searchParams\.get\("payment"\)/);
+  assert.match(bookingsSource, /searchParams\.get\("tran_id"\)/);
+  assert.match(bookingsSource, /searchParams\.get\("val_id"\)[\s\S]*searchParams\.get\("session_id"\)/);
+  assert.match(bookingsSource, /caterproApi\.verifyPayment\(transactionId, valId\)/);
+  assert.match(bookingsSource, /payment === "failure"/);
+  assert.match(bookingsSource, /payment === "cancel"/);
 });
 
 test("F-05 and F-13 client contracts match server booking, transaction, and initiation shapes", async () => {
   const apiSource = await source("src/lib/caterpro-api.ts");
-  const dashboardSource = await source("src/components/dashboard/customer-dashboard.tsx");
+  const bookingsSource = await source("src/components/dashboard/customer-bookings.tsx");
 
   const bookingContract = apiSource.match(/export interface BookingRecord \{[\s\S]*?\n\}/)?.[0] ?? "";
   assert.match(bookingContract, /customerName: string/);
   assert.match(bookingContract, /customerEmail: string/);
-  assert.match(bookingContract, /pricePerPerson: number/);
+  assert.match(bookingContract, /packagePricePerPerson: number/);
   assert.match(bookingContract, /minimumGuests\?: number/);
-  assert.match(bookingContract, /menuItems: MenuItem\[\]/);
+  assert.match(bookingContract, /menuSnapshot: MenuItem\[\]/);
+  assert.match(bookingContract, /menuItems\?: MenuItem\[\]/);
 
   const transactionContract = apiSource.match(/export interface TransactionRecord \{[\s\S]*?\n\}/)?.[0] ?? "";
-  assert.match(transactionContract, /customerName: string/);
-  assert.match(transactionContract, /paymentMethod: string/);
-  assert.match(transactionContract, /gatewaySessionKey\?: string \| null/);
-  assert.match(transactionContract, /gatewayUrl\?: string \| null/);
-  assert.match(transactionContract, /paidAt\?: string \| null/);
+  assert.match(transactionContract, /amount: number/);
+  assert.match(transactionContract, /paymentMethod: "Stripe" \| "SSLCommerz"/);
+  assert.match(transactionContract, /gatewaySessionKey: string \| null/);
+  assert.match(transactionContract, /gatewayUrl: string \| null/);
+  assert.match(transactionContract, /paidAt: string \| null/);
 
   const initiationContract = apiSource.match(/export interface PaymentInitiationResponse \{[\s\S]*?\n\}/)?.[0] ?? "";
   assert.match(initiationContract, /gatewayUrl: string/);
   assert.match(initiationContract, /transaction: TransactionRecord/);
   assert.match(initiationContract, /booking: BookingRecord/);
 
-  assert.match(apiSource, /body: JSON\.stringify\(\{ bookingId, gateway \}\)/);
-  assert.match(dashboardSource, /const res = await caterproApi\.initiatePayment\(id, paymentGateway\)/);
-  assert.match(dashboardSource, /res\.gatewayUrl/);
-  assert.match(dashboardSource, /result\.transaction\.amount/);
-  assert.match(dashboardSource, /\{tx\.paymentMethod\}/);
+  assert.match(apiSource, /JSON\.stringify\(gateway \? \{ bookingId, gateway \} : \{ bookingId \}\)/);
+  assert.match(bookingsSource, /caterproApi\.initiatePayment\(booking\.id, gateway\)/);
+  assert.match(bookingsSource, /res\.gatewayUrl/);
+  assert.match(bookingsSource, /result\.transaction\.amount/);
+  assert.match(bookingsSource, /transaction\.paymentMethod/);
 });
 
 test("F-07 detail and list payment actions use configured gateways and selected checkout method", async () => {
-  const dashboardSource = await source("src/components/dashboard/customer-dashboard.tsx");
+  const bookingsSource = await source("src/components/dashboard/customer-bookings.tsx");
 
-  assert.match(dashboardSource, /caterproApi\.getPaymentGateways\(\)/);
-  assert.match(dashboardSource, /function pickDefaultGateway/);
-  assert.match(dashboardSource, /setPaymentGateway\(key\)/);
-  assert.match(dashboardSource, /onClick=\{\(\) => handlePay\(bookingDetail\.id\)\}/);
-  assert.match(dashboardSource, /onClick=\{\(\) => handlePay\(b\.id\)\}/);
-  assert.match(dashboardSource, /availableGateways\.length > 0/);
-  assert.match(dashboardSource, /Pay \{currency\.format\(bookingDetail\.totalAmount\)\}/);
-  assert.match(dashboardSource, /No online payment method is currently available/);
+  assert.match(bookingsSource, /caterproApi\.getPaymentGateways\(\)/);
+  assert.match(bookingsSource, /pickDefaultGateway\(items, current\)/);
+  assert.match(bookingsSource, /onSelectGateway=\{setSelectedGateway\}/);
+  assert.match(bookingsSource, /onClick=\{\(\) => openPaymentDialog\(booking\)\}/);
+  assert.match(bookingsSource, /onClick=\{\(\) => onPay\(selectedGateway\)\}/);
+  assert.match(bookingsSource, /hasAvailableGateway/);
+  assert.match(bookingsSource, /eligibility\.canPayNow[\s\S]*?Pay Now/);
+  assert.match(bookingsSource, /Online payment is not available right now because no payment gateway is\s+configured/);
 });
 
 test("F-08 admin change-password and messages sections are routable and linked in navigation", async () => {
@@ -483,7 +501,7 @@ test("F-18 client env example and README document Brevo variables and no Resend 
   const envExample = await source(".env.example");
   const readme = await source("README.md");
 
-  assert.match(envExample, /# Brevo Password Reset Email/);
+  assert.match(envExample, /# Server-runtime password reset email \(Brevo\)/);
   assert.match(envExample, /^BREVO_API_KEY=/m);
   assert.match(envExample, /^EMAIL_FROM=/m);
   assert.match(envExample, /^EMAIL_FROM_NAME=/m);

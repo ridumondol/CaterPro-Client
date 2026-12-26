@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { getSocialProviders, sendPasswordResetEmail } from "../src/lib/auth.ts";
+import {
+  getSocialProviders,
+  resolveAuthBaseURL,
+  resolveMongoDatabase,
+  sendPasswordResetEmail,
+} from "../src/lib/auth.ts";
 import {
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
   signupSchema,
 } from "../src/lib/validation.ts";
-import { isLocalBuildEnvironment } from "../src/lib/env.ts";
+import { isLocalBuildEnvironment, readPublicUrl } from "../src/lib/env.ts";
 import { isLoopbackHost, validateMongoDestination } from "../src/lib/mongo-host.ts";
 
 test("Local production build bypasses deployment-only public host guards", () => {
@@ -27,6 +32,99 @@ test("Local production build bypasses deployment-only public host guards", () =>
       VERCEL: "1",
     }),
     false,
+  );
+});
+
+test("BetterAuth uses one canonical origin for its base URL and JWT claims", () => {
+  assert.equal(
+    resolveAuthBaseURL({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      BETTER_AUTH_URL: "https://auth.caterpro.example/",
+      NEXT_PUBLIC_APP_URL: "https://auth.caterpro.example",
+    }),
+    "https://auth.caterpro.example",
+  );
+});
+
+test("BetterAuth rejects a public app origin that differs from its canonical origin", () => {
+  assert.throws(
+    () =>
+      resolveAuthBaseURL({
+        NODE_ENV: "production",
+        VERCEL: "1",
+        BETTER_AUTH_URL: "https://auth.caterpro.example",
+        NEXT_PUBLIC_APP_URL: "https://other.caterpro.example",
+      }),
+    /NEXT_PUBLIC_APP_URL must match BETTER_AUTH_URL/,
+  );
+});
+
+test("production BetterAuth requires a public HTTPS origin", () => {
+  assert.throws(
+    () =>
+      resolveAuthBaseURL({
+        NODE_ENV: "production",
+        VERCEL: "1",
+        BETTER_AUTH_URL: "http://auth.caterpro.example",
+        NEXT_PUBLIC_APP_URL: "http://auth.caterpro.example",
+      }),
+    /public HTTPS origin/,
+  );
+  assert.equal(
+    resolveAuthBaseURL({
+      NODE_ENV: "development",
+      BETTER_AUTH_URL: "http://localhost:3000",
+      NEXT_PUBLIC_APP_URL: "http://localhost:3000/",
+    }),
+    "http://localhost:3000",
+  );
+});
+
+test("production public application URLs require HTTPS", () => {
+  const productionEnv = {
+    NODE_ENV: "production",
+    NEXT_PHASE: "phase-production-server",
+    VERCEL: "1",
+  };
+  assert.throws(
+    () =>
+      readPublicUrl(
+        "NEXT_PUBLIC_API_URL",
+        "http://api.caterpro.example",
+        "http://localhost:5000",
+        productionEnv,
+      ),
+    /must use https/,
+  );
+  assert.equal(
+    readPublicUrl(
+      "NEXT_PUBLIC_API_URL",
+      "https://api.caterpro.example",
+      "http://localhost:5000",
+      productionEnv,
+    ),
+    "https://api.caterpro.example",
+  );
+  assert.throws(
+    () =>
+      readPublicUrl(
+        "NEXT_PUBLIC_APP_URL",
+        "https://app.caterpro.example/subpath",
+        "http://localhost:3000",
+        productionEnv,
+      ),
+    /must be a public URL/,
+  );
+  assert.throws(
+    () =>
+      readPublicUrl(
+        "NEXT_PUBLIC_API_URL",
+        "https://user:password@api.caterpro.example",
+        "http://localhost:5000",
+        productionEnv,
+      ),
+    /must be a public URL/,
   );
 });
 
@@ -247,6 +345,7 @@ test("Password reset configuration expires tokens and revokes sessions", async (
 test("Password reset email delivery rejects missing configuration and uses Brevo", async () => {
   const previousKey = process.env.BREVO_API_KEY;
   const previousFrom = process.env.EMAIL_FROM;
+  const previousFromName = process.env.EMAIL_FROM_NAME;
   const previousFetch = globalThis.fetch;
   delete process.env.BREVO_API_KEY;
 
@@ -260,7 +359,8 @@ test("Password reset email delivery rejects missing configuration and uses Brevo
   );
 
   process.env.BREVO_API_KEY = "test-brevo-key";
-  process.env.EMAIL_FROM = "CaterPro <noreply@example.com>";
+  process.env.EMAIL_FROM = "noreply@example.com";
+  process.env.EMAIL_FROM_NAME = "CaterPro";
   let request;
   globalThis.fetch = async (url, options) => {
     request = { url, options };
@@ -288,6 +388,10 @@ test("Password reset email delivery rejects missing configuration and uses Brevo
   assert.equal(request.options.headers["Content-Type"], "application/json");
   const body = JSON.parse(request.options.body);
   assert.equal(body.to[0].email, "member@caterpro.com");
+  assert.deepEqual(body.sender, {
+    name: "CaterPro",
+    email: "noreply@example.com",
+  });
   assert.match(body.htmlContent, /Reset your password/);
 
   globalThis.fetch = previousFetch;
@@ -295,6 +399,8 @@ test("Password reset email delivery rejects missing configuration and uses Brevo
   else process.env.BREVO_API_KEY = previousKey;
   if (previousFrom === undefined) delete process.env.EMAIL_FROM;
   else process.env.EMAIL_FROM = previousFrom;
+  if (previousFromName === undefined) delete process.env.EMAIL_FROM_NAME;
+  else process.env.EMAIL_FROM_NAME = previousFromName;
 });
 
 async function capturePasswordResetBrevoFailure(createResponse) {
@@ -587,7 +693,12 @@ test("Session hydration and cookie persistence do not depend on JWT synchronizat
     "utf8",
   );
 
-  assert.match(authSource, /const baseURL = appUrl/);
+  assert.match(authSource, /const baseURL = resolveAuthBaseURL\(\)/);
+  assert.match(authSource, /const appUrl = baseURL/);
+  assert.match(authSource, /const issuer = baseURL/);
+  assert.match(authSource, /const audience = baseURL/);
+  assert.match(authSource, /trustedOrigins: \[baseURL\]/);
+  assert.match(authSource, /import "server-only"/);
   assert.match(authSource, /httpOnly: true/);
   assert.match(authSource, /sameSite: "lax"/);
   assert.match(authSource, /secure: process\.env\.NODE_ENV === "production"/);
@@ -596,4 +707,58 @@ test("Session hydration and cookie persistence do not depend on JWT synchronizat
   assert.doesNotMatch(loginSource, /sessionWaitTimedOut/);
   assert.doesNotMatch(guardSource, /setTimeout\(async \(\) => \{/);
   assert.match(guardSource, /genuineSessionError/);
+});
+
+test("MongoDB database selection isolates Production, Vercel Preview, and Local", () => {
+  const uri = "mongodb+srv://test-user:test-password@cluster.example.invalid/caterpro";
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "caterpro",
+    }).dbName,
+    "caterpro",
+  );
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "caterpro_preview",
+    }).dbName,
+    "caterpro_preview",
+  );
+
+  assert.throws(
+    () => resolveMongoDatabase({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "caterpro",
+    }),
+    /Preview MONGODB_DB_NAME must be caterpro_preview/,
+  );
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "development",
+      MONGODB_URI: uri,
+    }).dbName,
+    "caterpro_local",
+  );
+
+  assert.equal(
+    resolveMongoDatabase({
+      NODE_ENV: "development",
+      MONGODB_URI: uri,
+      MONGODB_DB_NAME: "my_local_db",
+    }).dbName,
+    "my_local_db",
+  );
 });

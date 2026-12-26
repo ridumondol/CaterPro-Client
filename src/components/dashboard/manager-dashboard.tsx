@@ -39,30 +39,49 @@ export function ManagerDashboardView({ section }: { section: string }) {
 function ManagerOverviewSection() {
   const [stats, setStats] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await caterproApi.getManagerAnalytics();
+      setStats(data);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Could not load analytics.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    caterproApi
-      .getManagerAnalytics()
-      .then((data) => {
-        if (active) setStats(data);
-      })
-      .catch((err) => {
-        if (active) toast.error(err instanceof ApiError ? err.message : "Could not load analytics.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const timer = setTimeout(() => {
+      void loadOverview();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadOverview]);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16">
         <Spinner />
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+        <div>
+          <p className="font-semibold">Unable to load manager analytics</p>
+          <p className="mt-1 text-xs text-red-700">{error}</p>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => void loadOverview()}>
+          Retry
+        </Button>
+      </Card>
     );
   }
 
@@ -109,6 +128,7 @@ function ManagerPackagesSection() {
   const [packages, setPackages] = useState<CateringPackage[]>([]);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
@@ -126,6 +146,7 @@ function ManagerPackagesSection() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const [pkgs, cats] = await Promise.all([
         caterproApi.getMyPackages(),
@@ -133,13 +154,15 @@ function ManagerPackagesSection() {
       ]);
       setPackages(Array.isArray(pkgs) ? pkgs : []);
       setCategories(Array.isArray(cats) ? cats : []);
-      if (cats.length > 0 && !categoryId) setCategoryId(cats[0].id);
+      if (cats.length > 0) setCategoryId((prev) => prev || cats[0].id);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not load packages.");
+      const msg = err instanceof ApiError ? err.message : "Could not load packages.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [categoryId]);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -164,6 +187,10 @@ function ManagerPackagesSection() {
     setEditingId(pkg.id);
     setName(pkg.name);
     setDescription(pkg.description);
+    const matchedCategory = categories.find(
+      (c) => c.id === pkg.categoryId || c.name.toLowerCase() === pkg.category.toLowerCase(),
+    );
+    setCategoryId(pkg.categoryId || matchedCategory?.id || categories[0]?.id || "");
     setPricePerPerson(String(pkg.pricePerPerson));
     setMinimumGuests(String(pkg.minimumGuests));
     setImage(pkg.image || "");
@@ -288,6 +315,15 @@ function ManagerPackagesSection() {
                 <Input id="pkg-img" value={image} onChange={(e) => setImage(e.target.value)} placeholder="https://..." />
               </Field>
             </div>
+            <Field label="Additional information" htmlFor="pkg-extra">
+              <Textarea
+                id="pkg-extra"
+                rows={2}
+                value={additionalInformation}
+                onChange={(e) => setAdditionalInformation(e.target.value)}
+                placeholder="Setup notes, staff inclusion, serving hours..."
+              />
+            </Field>
 
             <div className="space-y-3 rounded-2xl border border-ink-100 bg-ink-50/50 p-4">
               <div className="flex items-center justify-between">
@@ -357,7 +393,17 @@ function ManagerPackagesSection() {
         </Card>
       ) : null}
 
-      {packages.length === 0 ? (
+      {error ? (
+        <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+          <div>
+            <p className="font-semibold">Unable to load packages</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </Card>
+      ) : packages.length === 0 ? (
         <EmptyState title="No packages created yet" description="Create your first catering package with embedded menu items." />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -387,14 +433,21 @@ function ManagerPackagesSection() {
 function ManagerBookingsSection() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await caterproApi.getBookings();
       setBookings(Array.isArray(data) ? data : []);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not load booking requests.");
+      const msg = err instanceof ApiError ? err.message : "Could not load booking requests.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -417,12 +470,17 @@ function ManagerBookingsSection() {
     }
   }
 
-  async function handleReject(id: string) {
-    const reason = window.prompt("Enter rejection reason:");
-    if (!reason || !reason.trim()) return;
+  async function handleRejectSubmit(e: React.FormEvent, id: string) {
+    e.preventDefault();
+    if (!rejectReason.trim()) {
+      toast.error("Please provide a rejection reason.");
+      return;
+    }
     try {
-      await caterproApi.rejectBooking(id, reason.trim());
+      await caterproApi.rejectBooking(id, rejectReason.trim());
       toast.success("Booking rejected.");
+      setRejectingId(null);
+      setRejectReason("");
       await loadData();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not reject booking.");
@@ -443,7 +501,17 @@ function ManagerBookingsSection() {
         <h1 className="text-2xl font-semibold tracking-tight text-ink-950">Booking requests</h1>
         <p className="mt-1 text-sm text-ink-600">Review incoming requests and accept or reject based on availability.</p>
       </div>
-      {bookings.length === 0 ? (
+      {error ? (
+        <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+          <div>
+            <p className="font-semibold">Unable to load booking requests</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </Card>
+      ) : bookings.length === 0 ? (
         <EmptyState title="No booking requests" description="Customer booking requests will appear here." />
       ) : (
         <div className="space-y-3">
@@ -459,13 +527,60 @@ function ManagerBookingsSection() {
                     Customer: {b.customerName} · {b.eventType} · {new Date(b.eventDate).toLocaleDateString()} · {b.guestCount} guests · {currency.format(b.totalAmount)}
                   </p>
                 </div>
-                {b.status === "Pending" ? (
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => handleAccept(b.id)}>Accept</Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleReject(b.id)}>Reject</Button>
-                  </div>
-                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setExpandedId(expandedId === b.id ? null : b.id)}
+                  >
+                    {expandedId === b.id ? "Hide details" : "View details"}
+                  </Button>
+                  {b.status === "Pending" ? (
+                    <>
+                      <Button size="sm" onClick={() => handleAccept(b.id)}>Accept</Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setRejectingId(rejectingId === b.id ? null : b.id);
+                          setRejectReason("");
+                        }}
+                      >
+                        Reject
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
               </div>
+              {expandedId === b.id ? (
+                <div className="mt-4 space-y-2 border-t border-ink-100 pt-3 text-xs text-ink-600">
+                  <p><strong>Location:</strong> {b.eventLocation}</p>
+                  <p><strong>Fixed package price:</strong> {currency.format(b.packagePricePerPerson)}/person</p>
+                  {b.specialRequirements ? <p><strong>Special requirements:</strong> {b.specialRequirements}</p> : null}
+                  {b.menuSnapshot?.length ? (
+                    <div>
+                      <p className="font-semibold text-ink-800">Included menu items:</p>
+                      <ul className="mt-1 list-disc pl-5">
+                        {b.menuSnapshot.map((m, idx) => (
+                          <li key={idx}>{m.name}{m.category ? ` (${m.category})` : ""}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {rejectingId === b.id ? (
+                <form onSubmit={(e) => handleRejectSubmit(e, b.id)} className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
+                  <Input
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Reason for rejecting this booking request..."
+                    className="flex-1"
+                  />
+                  <Button type="submit" size="sm">Confirm Reject</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setRejectingId(null)}>Cancel</Button>
+                </form>
+              ) : null}
             </Card>
           ))}
         </div>
@@ -477,9 +592,11 @@ function ManagerBookingsSection() {
 function ManagerEventsSection() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await caterproApi.getBookings();
       setBookings(
@@ -488,7 +605,9 @@ function ManagerEventsSection() {
         ),
       );
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Could not load events.");
+      const msg = err instanceof ApiError ? err.message : "Could not load events.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -531,7 +650,17 @@ function ManagerEventsSection() {
         <h1 className="text-2xl font-semibold tracking-tight text-ink-950">Confirmed events</h1>
         <p className="mt-1 text-sm text-ink-600">Progress events from Confirmed → Preparation → In Progress → Completed.</p>
       </div>
-      {bookings.length === 0 ? (
+      {error ? (
+        <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+          <div>
+            <p className="font-semibold">Unable to load events</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </Card>
+      ) : bookings.length === 0 ? (
         <EmptyState title="No confirmed events" description="Accepted bookings will appear here for event tracking." />
       ) : (
         <div className="space-y-3">
@@ -547,7 +676,7 @@ function ManagerEventsSection() {
                       <Badge>{b.paymentStatus}</Badge>
                     </div>
                     <p className="mt-1 text-xs text-ink-500">
-                      {b.customerName} · {b.eventLocation} · {new Date(b.eventDate).toLocaleDateString()} · {currency.format(b.totalAmount)}
+                      {b.customerName} · {b.eventLocation} · {new Date(b.eventDate).toLocaleDateString()} · {b.guestCount} guests · {currency.format(b.totalAmount)}
                     </p>
                   </div>
                   {nextStatus ? (
@@ -567,25 +696,40 @@ function ManagerEventsSection() {
 
 function ManagerPaymentsSection() {
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [awaitingBookings, setAwaitingBookings] = useState<BookingRecord[]>([]);
+  const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [txPage, bookings] = await Promise.all([
+        caterproApi.getTransactions(),
+        caterproApi.getBookings(),
+      ]);
+      setTransactions(txPage.items);
+      setAwaitingBookings(
+        (Array.isArray(bookings) ? bookings : []).filter(
+          (b) => b.status === "Completed" && b.paymentStatus !== "Paid" && b.paymentStatus !== "Refunded",
+        ),
+      );
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Could not load transactions.";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    caterproApi
-      .getTransactions()
-      .then((data) => {
-        if (active) setTransactions(Array.isArray(data) ? data : []);
-      })
-      .catch((err) => {
-        if (active) toast.error(err instanceof ApiError ? err.message : "Could not load transactions.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    const timer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadData]);
 
   if (loading) {
     return (
@@ -595,6 +739,11 @@ function ManagerPaymentsSection() {
     );
   }
 
+  const paidTotal = transactions
+    .filter((tx) => tx.status === "Paid")
+    .reduce((sum, tx) => sum + tx.amount, 0);
+  const pendingTotal = awaitingBookings.reduce((sum, b) => sum + b.totalAmount, 0);
+
   return (
     <div className="space-y-6">
       <div>
@@ -603,23 +752,85 @@ function ManagerPaymentsSection() {
           Verified customer payments. Payment status is updated only after backend gateway verification.
         </p>
       </div>
-      {transactions.length === 0 ? (
-        <EmptyState title="No transactions yet" description="Completed customer payments will appear here." />
+      {error ? (
+        <Card className="flex flex-col items-start gap-3 border-red-200 bg-red-50/70 p-6 text-sm text-red-900">
+          <div>
+            <p className="font-semibold">Unable to load payment records</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </Card>
       ) : (
-        <div className="space-y-2">
-          {transactions.map((tx) => (
-            <Card key={tx.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-              <div>
-                <p className="font-semibold text-ink-950">{tx.transactionId}</p>
-                <p className="text-xs text-ink-500">{tx.customerName} · {new Date(tx.createdAt).toLocaleString()}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="font-semibold">{currency.format(tx.amount)}</span>
-                <Badge>{tx.status}</Badge>
-              </div>
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Card className="p-5">
+              <p className="text-xs font-medium uppercase tracking-wide text-ink-500">Total Received Revenue</p>
+              <p className="mt-2 text-2xl font-bold text-ink-950">{currency.format(paidTotal)}</p>
             </Card>
-          ))}
-        </div>
+            <Card className="p-5">
+              <p className="text-xs font-medium uppercase tracking-wide text-ink-500">Awaiting Customer Payment</p>
+              <p className="mt-2 text-2xl font-bold text-ink-950">
+                {currency.format(pendingTotal)} ({awaitingBookings.length} booking{awaitingBookings.length === 1 ? "" : "s"})
+              </p>
+            </Card>
+          </div>
+
+          {awaitingBookings.length > 0 ? (
+            <div className="space-y-2">
+              <h2 className="text-sm font-semibold text-ink-900">Completed events awaiting payment</h2>
+              {awaitingBookings.map((b) => (
+                <Card key={b.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                  <div>
+                    <p className="font-semibold text-ink-950">{b.packageName} — {b.customerName}</p>
+                    <p className="text-xs text-ink-500">{new Date(b.eventDate).toLocaleDateString()} · {b.guestCount} guests</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{currency.format(b.totalAmount)}</span>
+                    <Badge>{b.paymentStatus}</Badge>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : null}
+
+          {transactions.length === 0 ? (
+            <EmptyState title="No transactions yet" description="Completed customer payments will appear here." />
+          ) : (
+            <div className="space-y-2">
+              {transactions.map((tx) => (
+                <Card key={tx.id} className="p-4 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-ink-950">{tx.transactionId}</p>
+                      <p className="text-xs text-ink-500">{tx.bookingCode} · {tx.paymentMethod} · {new Date(tx.createdAt).toLocaleString()}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">{currency.format(tx.amount)}</span>
+                      <Badge>{tx.status}</Badge>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setExpandedTxId(expandedTxId === tx.id ? null : tx.id)}
+                      >
+                        {expandedTxId === tx.id ? "Hide" : "Details"}
+                      </Button>
+                    </div>
+                  </div>
+                  {expandedTxId === tx.id ? (
+                    <div className="mt-3 border-t border-ink-100 pt-2 text-xs text-ink-600 space-y-1">
+                      <p>Booking ID: {tx.bookingId}</p>
+                      <p>Currency: {tx.currency}</p>
+                      {tx.paidAt ? <p>Paid at: {new Date(tx.paidAt).toLocaleString()}</p> : null}
+                      {tx.failureReason ? <p className="text-red-600">Failure reason: {tx.failureReason}</p> : null}
+                    </div>
+                  ) : null}
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Button, buttonStyles } from "@/components/ui/button";
 
-export default function Error({ retry }: { error: unknown; retry: () => void }) {
+export default function Error({ reset }: { error: unknown; reset: () => void }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-ink-50 p-6">
       <Card className="w-full max-w-lg p-8 text-center">
@@ -13,7 +13,7 @@ export default function Error({ retry }: { error: unknown; retry: () => void }) 
           We could not load this page. Try again, or return to the homepage and continue from there.
         </p>
         <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-          <Button onClick={retry}>Try again</Button>
+          <Button onClick={reset}>Try again</Button>
           <Link href="/" className={buttonStyles({ variant: "secondary" })}>Back to homepage</Link>
         </div>
       </Card>

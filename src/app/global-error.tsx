@@ -2,7 +2,7 @@
 
 import "./globals.css";
 
-export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+export default function GlobalError({ reset }: { error: unknown; reset: () => void }) {
   return (
     <html lang="en">
       <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "#fffaf4", color: "#241a12", fontFamily: "Arial, sans-serif" }}>
@@ -13,7 +13,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
           </p>
           <button
             type="button"
-            onClick={retry}
+            onClick={reset}
             style={{ border: 0, borderRadius: "999px", background: "#c95718", color: "#fff", padding: "0.75rem 1.5rem", fontWeight: 600, cursor: "pointer" }}
           >
             Try again

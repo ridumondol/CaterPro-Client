@@ -14,6 +14,7 @@ export interface CateringPackage {
   description: string;
   image: string | null;
   category: string;
+  categoryId?: string;
   pricePerPerson: number;
   minimumGuests: number;
   isAvailable: boolean;
@@ -125,6 +126,7 @@ function normalizePackage(value: unknown): CateringPackage | null {
     description: firstString(record.description, record.shortDescription),
     image: firstString(record.image, record.imageUrl, record.businessImage) || null,
     category: normalizeCategory(record.category ?? record.categoryId),
+    categoryId: firstString(record.categoryId) || undefined,
     pricePerPerson: firstNumber(record.pricePerPerson, record.price, record.perPersonPrice),
     minimumGuests: firstNumber(record.minimumGuests, record.minimumGuestCount, record.minGuests),
     isAvailable: record.isAvailable === undefined ? true : Boolean(record.isAvailable),

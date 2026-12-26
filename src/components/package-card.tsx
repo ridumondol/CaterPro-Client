@@ -45,25 +45,27 @@ export function PackageCard({ item, priority = false }: PackageCardProps) {
           {item.description || "A thoughtfully prepared catering package for your event."}
         </p>
 
-        <div className="mt-5 flex items-center justify-between gap-3 border-t border-ink-100 pt-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-500">Per person</p>
-            <p className="text-lg font-bold text-brand-700">{currency.format(item.pricePerPerson)}</p>
+        <div className="mt-auto pt-5">
+          <div className="flex items-center justify-between gap-3 border-t border-ink-100 pt-4">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-ink-500">Per person</p>
+              <p className="text-lg font-bold text-brand-700">{currency.format(item.pricePerPerson)}</p>
+            </div>
+            <div className="flex items-center gap-1.5 text-sm text-ink-600">
+              <Users className="h-4 w-4 text-sage-600" aria-hidden="true" />
+              <span>{item.minimumGuests || 0}+ guests</span>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 text-sm text-ink-600">
-            <Users className="h-4 w-4 text-sage-600" aria-hidden="true" />
-            <span>{item.minimumGuests || 0}+ guests</span>
-          </div>
-        </div>
 
-        <Link
-          href={`/packages/${item.id}`}
-          className={buttonStyles({ variant: "secondary", size: "sm", fullWidth: true, className: "mt-5" })}
-        >
-          View details
-          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">for {item.name}</span>
-        </Link>
+          <Link
+            href={`/packages/${item.id}`}
+            className={buttonStyles({ variant: "secondary", size: "sm", fullWidth: true, className: "mt-5" })}
+          >
+            View details
+            <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only">for {item.name}</span>
+          </Link>
+        </div>
       </div>
     </Card>
   );

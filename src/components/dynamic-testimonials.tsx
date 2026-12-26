@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
+import { unwrapPaginatedItems } from "@/lib/api-pagination";
 import { Card } from "@/components/ui/card";
 import { Reveal } from "@/components/ui/reveal";
 import { SectionHeading } from "@/components/ui/section-heading";

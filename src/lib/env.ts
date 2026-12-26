@@ -8,14 +8,19 @@ export function isLocalBuildEnvironment(env: NodeJS.ProcessEnv = process.env): b
   );
 }
 
-function readPublicUrl(name: string, rawValue: string | undefined, devDefault: string): string {
+export function readPublicUrl(
+  name: string,
+  rawValue: string | undefined,
+  devDefault: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const trimmed = rawValue?.trim() ?? "";
 
-  if (process.env.NODE_ENV !== "production") {
+  if (env.NODE_ENV !== "production") {
     return trimmed || devDefault;
   }
 
-  if (isLocalBuildEnvironment()) {
+  if (isLocalBuildEnvironment(env)) {
     return trimmed || devDefault;
   }
 
@@ -30,8 +35,18 @@ function readPublicUrl(name: string, rawValue: string | undefined, devDefault: s
     throw new Error(`Invalid production environment variable (must be an absolute URL): ${name}`);
   }
 
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`Invalid production environment variable (must use http or https): ${name}`);
+  if (parsed.protocol !== "https:") {
+    throw new Error(`Invalid production environment variable (must use https): ${name}`);
+  }
+
+  if (
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash ||
+    (name === "NEXT_PUBLIC_APP_URL" && parsed.pathname !== "/")
+  ) {
+    throw new Error(`Invalid production environment variable (must be a public URL): ${name}`);
   }
 
   if (isLoopbackHost(parsed.hostname)) {

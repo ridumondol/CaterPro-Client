@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { collectPaymentReturnParams } from "@/lib/payment-return";
+import { collectPaymentReturnParams } from "@/lib/payment-return-params";
 
 function redirectToBookings(request: NextRequest, formData?: FormData | null) {
   const target = request.nextUrl.clone();
